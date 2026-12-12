@@ -494,6 +494,37 @@ describe("Connection", () => {
       }
     }
 
+    for (const trigger of ["flushAsync", "timer"]) {
+      it(`isolates a malformed batch during ${trigger} and keeps batching other documents`, async () => {
+        const timer = new FakeTimer();
+        const conn = new Connection({
+          transports: [clientTransport],
+          connect: false,
+          timer,
+          batchIntervalMs: 10,
+        });
+        await conn.connect();
+        await serverTransport.connect(stubCtx());
+        try {
+          const update = { version: 2, data: new Uint8Array() } as VersionedUpdate;
+          await conn.send(new DocMessage("bad", { type: "update", update }, {}));
+          await conn.send(makeDocUpdate("bad"));
+          const good = makeDocUpdate("good");
+          await conn.send(good);
+          if (trigger === "timer") await timer.advance(10);
+          await expect(conn.flushAsync()).rejects.toThrow("Failed to decode");
+          expect(clientTransport.sentMessages).toEqual([good]);
+          await expect(conn.flushAsync()).rejects.toThrow("Failed to decode");
+          await conn.send(makeDocUpdate("good", "later"));
+          expect(clientTransport.sentMessages).toHaveLength(1);
+          await timer.advance(10);
+          expect(clientTransport.sentMessages).toHaveLength(2);
+        } finally {
+          await conn.destroy();
+        }
+      });
+    }
+
     it("flushAsync waits for an update already in flight with batching disabled", async () => {
       const conn = new Connection({
         transports: [clientTransport],
