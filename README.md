@@ -2,13 +2,11 @@
 
 <img align="right" src="./assets/pepper.png?raw=true" height="240" />
 
-> TelePortal: A storage, transport & runtime agnostic Y.js server & provider. Built on web primitives, end-to-end encrypted by default, and never keeps documents in memory. The self-hosted backbone for collaborative apps. 🚀
+> Build collaborative Y.js applications with your own storage, transport, and JavaScript runtime.
 
 TelePortal is a library of tools, built on [Y.js](https://yjs.dev), that you add to _your application_ to enable real-time collaborative editing — the kind you see in Google Docs, Notion, and Figma.
 
-That "add to your application" part is the whole point. TelePortal is a **collaborative editing framework, not a sync server**. A sync server runs alongside your app with its own storage, endpoints, and APIs that you then have to integrate with. TelePortal instead lives _inside_ your server: it reuses your storage, your auth, your runtime, and scales with your app. There's no separate service to run.
-
-Y.js is powerful, but it isn't approachable — wiring up a production sync server is a lot of work. The goal of TelePortal is to lower that barrier: drop it into the app you already have and get real-time collaboration without standing up new infrastructure.
+TelePortal runs inside your application. Its sync server uses your existing storage, authentication, and endpoints, so you can add collaboration without deploying a separate service.
 
 ### Why TelePortal?
 
@@ -22,9 +20,9 @@ It aims to have properties other Y.js servers don't:
 
 - **🔄 Transport agnostic** — Everything is modeled as Web-standard streams that encode to `Uint8Array`. Use WebSockets, HTTP, HTTP+SSE, or anything bidirectional — with automatic fallback between them.
 
-- **🔒 End-to-end encryption** — Content-level E2EE is on by default: the server merges, syncs, and attributes edits **without ever seeing your plaintext**.
+- **🔒 End-to-end encryption** — Clients can encrypt document content while leaving CRDT metadata available for the server to merge, sync, and attribute edits.
 
-- **🪶 Zero in-memory storage** — Documents are loaded on demand and evicted when idle, so your server's memory footprint stays flat no matter how many documents exist.
+- **🪶 On-demand sessions** — The server opens sessions as clients connect and evicts idle sessions. Memory use depends on active sessions and the storage backend.
 
 ![TelePortal Demo](./assets/teleportal.gif)
 
@@ -45,13 +43,8 @@ It aims to have properties other Y.js servers don't:
 
 ### Core Features
 
-- **🌏 Ease-of-use:** We won't make you learn what a Y.Doc is, and make you store it somewhere, keep an instance of the provider, and you'll have everything you need!
-
-- **📁 Sub-docs:** Full support for Y.js subdocs - there aren't many providers out there which have implemented this, this one does 😉
-
-- **🏎️ Performance:** Built on top of web-native Streams APIs, supporting control-flow, backpressure. All without actually storing the documents in-memory
-
-- **🔄 Zero in-memory storage:** Documents are never stored in memory on the server, making it perfect for scalable deployments
+- **Y.js integration** — The provider manages a Y.Doc and synchronizes edits, subdocuments, and awareness.
+- **Transport flexibility** — Stream messages over WebSockets or HTTP with automatic fallback.
 
 ### Protocol & Synchronization
 
@@ -201,6 +194,7 @@ import { createEncryptionKey } from "teleportal/encryption-key";
 const provider = await Provider.create({
   url: "ws://localhost:3000",
   document: "test",
+  // Demo only. Anyone who knows the document ID can derive this key.
   encryptionKey: createEncryptionKey(),
   transports: [websocketTransport()],
 });
@@ -272,6 +266,7 @@ TelePortal is fully tree-shakeable and exposes focused entry points:
 | `teleportal/monitoring`              | Prometheus metrics and monitoring                            |
 | `teleportal/devtools`                | DevTools integration                                         |
 | `teleportal/merkle-tree`             | Merkle-tree utilities                                        |
+| `teleportal/movable-tree`            | Collaborative tree operations                                |
 | `teleportal/agent`                   | Server-side document manipulation                            |
 
 ## Requirements
