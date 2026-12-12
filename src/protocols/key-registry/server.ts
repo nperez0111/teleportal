@@ -1,3 +1,5 @@
+import type { ServerContext } from "teleportal";
+import type { Session } from "teleportal/server";
 import { createHandlers, ok, err, type RpcHandlerRegistry } from "teleportal/rpc";
 import { RpcMessage } from "teleportal/protocol";
 import type { KeyRegistryStorage } from "./storage";
@@ -66,18 +68,26 @@ export function getKeyRegistryRpcHandlers(storage: KeyRegistryStorage): RpcHandl
           throw e;
         }
 
-        const notification = new RpcMessage(
-          context.documentId,
-          { type: "success" as const, payload: { generation } },
-          "keysRotated",
-          "request",
-          undefined,
-          {},
-          false,
-        );
-        await context.session.broadcast(notification as any, context.clientId as string);
-
+        await broadcastKeysRotated(context.session, generation, context.clientId);
         return ok({ generation });
       },
   });
+}
+
+/** Notify connected clients on this node without opening a session for an inactive document. */
+export async function broadcastKeysRotated<Context extends ServerContext>(
+  session: Session<Context> | undefined,
+  generation: number,
+  excludeClientId?: string,
+): Promise<void> {
+  if (!session) return;
+  // Providers filter notifications by the local name, even in a namespaced room.
+  const notification = new RpcMessage<Context>(
+    session.documentId,
+    { type: "success", payload: { generation } },
+    "keysRotated",
+    "request",
+    undefined,
+  );
+  await session.broadcast(notification, excludeClientId);
 }

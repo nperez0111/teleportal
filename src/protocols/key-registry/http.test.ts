@@ -1,3 +1,8 @@
+import { createAgent } from "teleportal/agent";
+import { Server } from "teleportal/server";
+import { MemoryDocumentStorage } from "teleportal/storage";
+import { createKeyRegistryRpc } from "./client";
+import { broadcastKeysRotated } from "./server";
 import { describe, expect, it } from "bun:test";
 import { InMemoryKeyRegistryStorage } from "../../storage/in-memory/key-registry-storage";
 import { getKeyRegistryHandlers } from "./http";
@@ -145,6 +150,67 @@ describe("Key Registry HTTP Handlers", () => {
 
     expect(aliceReturned.k).toBe(aliceExpected.k);
     expect(bobReturned.k).toBe(bobExpected.k);
+  });
+
+  it("should call onRotate with documentId and generation after rotate", async () => {
+    const storage = new InMemoryKeyRegistryStorage();
+    const calls: [string, number][] = [];
+    const handler = getKeyRegistryHandlers({
+      storage,
+      masterSecret: MASTER_SECRET,
+      onRotate: (documentId, generation) => {
+        calls.push([documentId, generation]);
+      },
+    });
+
+    await handler(req("POST", "/keys/doc-1/mint", { userId: "alice" }));
+    await handler(req("POST", "/keys/doc-1/rotate", {}));
+
+    expect(calls).toEqual([["doc-1", 1]]);
+  });
+
+  it("notifies an agent in a room using its local document name", async () => {
+    await using server = new Server({
+      storage: async () => new MemoryDocumentStorage(),
+    });
+    const handler = getKeyRegistryHandlers({
+      storage: new InMemoryKeyRegistryStorage(),
+      masterSecret: MASTER_SECRET,
+      onRotate: (id, generation) => broadcastKeysRotated(server.getSession(id), generation),
+    });
+    const room = "myroom";
+    await handler(req("POST", "/keys/doc-1/mint", { userId: "alice", room }));
+    await handler(req("POST", "/keys/doc-1/rotate", { room }));
+    expect(server.getSession("myroom/doc-1")).toBeUndefined();
+
+    using agent = await createAgent(server, {
+      document: "doc-1",
+      context: { clientId: "agent", userId: "alice", room },
+      encryptionKey: false,
+      rpc: { keys: createKeyRegistryRpc },
+    });
+    await agent.synced;
+    const received = Promise.withResolvers<number>();
+    agent.rpc.keys.onKeysRotated(received.resolve);
+    const response = await handler(req("POST", "/keys/doc-1/rotate", { room }));
+    expect(response.status).toBe(200);
+    expect(await received.promise).toBe(2);
+  });
+
+  it("returns the committed generation when notifying fails", async () => {
+    const storage = new InMemoryKeyRegistryStorage();
+    const handler = getKeyRegistryHandlers({
+      storage,
+      masterSecret: MASTER_SECRET,
+      onRotate: async () => {
+        throw new Error("notification failed");
+      },
+    });
+    await handler(req("POST", "/keys/doc-1/mint", { userId: "alice" }));
+    const response = await handler(req("POST", "/keys/doc-1/rotate", {}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ generation: 1 });
+    expect((await storage.getMeta("doc-1")).generation).toBe(1);
   });
 
   it("should return 404 for unknown actions", async () => {

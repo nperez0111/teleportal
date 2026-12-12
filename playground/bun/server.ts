@@ -11,6 +11,7 @@ import { getFileRpcHandlers } from "teleportal/protocols/file";
 import { getMilestoneRpcHandlers } from "teleportal/protocols/milestone";
 import {
   getKeyRegistryRpcHandlers,
+  broadcastKeysRotated,
   getKeyRegistryHandlers,
 } from "teleportal/protocols/key-registry";
 import { Server, checkPermissionWithTokenManager } from "teleportal/server";
@@ -151,6 +152,7 @@ const ws = crossws({
 const keyHandlers = getKeyRegistryHandlers({
   storage: keyRegistryStorage,
   masterSecret: MASTER_SECRET,
+  onRotate: (id, generation) => broadcastKeysRotated(server.getSession(id), generation),
 });
 
 const httpHandler = tokenAuthenticatedHTTPHandler({

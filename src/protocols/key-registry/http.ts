@@ -1,3 +1,4 @@
+import { emitWideEvent } from "../../server/logger";
 import {
   generateEncryptionKey,
   deriveWrappingKey,
@@ -11,10 +12,13 @@ export function getKeyRegistryHandlers({
   storage,
   masterSecret,
   authorize,
+  onRotate,
 }: {
   storage: KeyRegistryStorage;
   masterSecret: Uint8Array;
   authorize?: (req: Request, documentId: string, action: string) => Promise<boolean> | boolean;
+  /** Best-effort notification after commit. The ID includes the room when supplied. */
+  onRotate?: (documentId: string, generation: number) => void | Promise<void>;
 }) {
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
@@ -112,6 +116,18 @@ export function getKeyRegistryHandlers({
           );
 
           const generation = await storage.rotate(documentId, entries, meta.generation);
+          try {
+            await onRotate?.(documentId, generation);
+          } catch (error) {
+            // The new key is committed. A failed response could trigger another rotation.
+            emitWideEvent("error", {
+              event_type: "key_rotation_notification_failed",
+              timestamp: new Date().toISOString(),
+              document_id: documentId,
+              generation,
+              error,
+            });
+          }
           return Response.json({ generation });
         }
 

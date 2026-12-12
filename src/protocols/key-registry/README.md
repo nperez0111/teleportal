@@ -63,6 +63,7 @@ All three tiers use the same `encryptionKey` option on `Provider.create`. Pick t
 import { Server } from "teleportal/server";
 import {
   getKeyRegistryRpcHandlers,
+  broadcastKeysRotated,
   getKeyRegistryHandlers,
 } from "teleportal/protocols/key-registry";
 import { InMemoryKeyRegistryStorage } from "teleportal/storage/in-memory";
@@ -81,6 +82,7 @@ const server = new Server({
 const keyHandlers = getKeyRegistryHandlers({
   storage: keyRegistryStorage,
   masterSecret: MASTER_SECRET,
+  onRotate: (id, generation) => broadcastKeysRotated(server.getSession(id), generation),
 });
 
 // Mount via the httpHandler's fetch fallback (or any HTTP router)
@@ -95,6 +97,12 @@ const httpHandler = tokenAuthenticatedHTTPHandler({
   },
 });
 ```
+
+The optional HTTP `onRotate` hook runs after storage commits the new generation.
+The example sends `keysRotated` to connected clients on this server. It uses
+the room-qualified ID to look up an existing session without opening one.
+If the hook throws or rejects, the handler logs the failure and still returns
+the committed generation.
 
 ## Client Setup
 
