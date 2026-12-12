@@ -18,12 +18,7 @@ export default defineConfig({
       title: "Teleportal",
       disable404Route: true,
       plugins: [starlightLlmsTxt()],
-      logo: {
-        light: "./src/assets/logo_light.svg",
-        dark: "./src/assets/logo_dark.svg",
-        alt: "Teleportal",
-        replacesTitle: true,
-      },
+      logo: { src: "./public/favicon.svg", alt: "" },
       head: [
         {
           tag: "meta",
@@ -105,7 +100,7 @@ export default defineConfig({
       ],
       sidebar: [
         {
-          label: "Getting Started",
+          label: "Introduction",
           items: [
             { label: "Getting Started", slug: "getting-started" },
             { label: "Integration Guide", slug: "integration" },
@@ -127,6 +122,7 @@ export default defineConfig({
         {
           label: "Guides",
           items: [
+            { label: "All guides", slug: "guides" },
             { label: "WebSocket Only", slug: "guides/websocket-only" },
             { label: "HTTP Transport", slug: "guides/http-transport" },
             { label: "Fallback Connection", slug: "guides/fallback-connection" },

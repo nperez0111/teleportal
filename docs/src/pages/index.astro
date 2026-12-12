@@ -1,0 +1,118 @@
+---
+import HeroEditor from "../components/HeroEditor.astro";
+import "../styles/home.css";
+
+const github = "https://github.com/nperez0111/teleportal";
+const demoOrigin = "https://demo.teleportal.tools";
+const demo = `${demoOrigin}?name=Shared+notes&id=demo&show-sidebar=false&direct`;
+const runtimes = [["nodedotjs","Node.js"],["bun","Bun"],["deno","Deno"],["cloudflareworkers","Cloudflare Workers"]];
+const features = [
+  ["End-to-end encryption", "Encrypt content on the client and keep keys with your users. The server can sync changes without reading the text.", "/guides/encryption-keys/", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
+  ["One connection, many docs", "Sync multiple documents over one connection. Share it across browser tabs with a SharedWorker.", "/guides/shared-worker/", "M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5"],
+  ["Storage you control", "Persist updates in your own database or object store without keeping every document in server memory.", "/guides/persistent-storage/", "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"],
+  ["Resilient connections", "Switch from WebSockets to HTTP and server-sent events when a network blocks the connection.", "/guides/fallback-connection/", "M2 9a16 16 0 0 1 20 0 M5 13a11 11 0 0 1 14 0 M8 17a6 6 0 0 1 8 0 M12 21v-1"],
+  ["Authorship and history", "Show who wrote or deleted each passage. Use attribution data to build author highlights and activity feeds.", "/core-concepts/attribution/", "M3 11a9 9 0 1 1 1 6 M3 5v6h6 M12 7v6l4 2"],
+  ["Built-in observability", "Track active clients, sessions and message throughput with Prometheus metrics and health endpoints.", "/guides/observability/", "M1 12h6l3-9 4 18 3-9h6"],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Teleportal — Real-time sync for Y.js</title>
+    <meta name="description" content="Build collaborative apps with an open-source Y.js sync server and provider. Bring your own storage, transport and JavaScript runtime."/>
+    <meta property="og:image" content="https://teleportal.tools/og-image.png"/>
+    <link rel="icon" href="/favicon.svg"/>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" width="36"/>Teleportal</a>
+        <a href="/getting-started/">Docs</a>
+        <a href="/guides/">Guides</a>
+        <a class="demo-link" href="#demo">Live demo</a>
+        <button id="live-cursors" type="button" aria-label="Live cursors" aria-pressed="false"
+          data-origin={demoOrigin}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3l7 17 2.5-7.5L20 10Z"/>
+          </svg>
+          <span>Live cursors</span>
+          <i aria-hidden="true"></i>
+        </button>
+        <a class="github" href={github} aria-label="GitHub"><img src="/github.svg" width="19" alt=""/><span>GitHub ↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="wrap hero">
+        <div>
+          <a class="eyebrow" href="/what-is-teleportal/"><i></i>Open-source sync framework</a>
+          <h1>Real-time sync<br/><span>for Y.js apps.</span></h1>
+          <p>Build multiplayer editors, whiteboards, and more with a sync server and client provider that work with your storage, transport, and JavaScript runtime.</p>
+          <div class="actions">
+            <a class="cta" href="/getting-started/">Get started <span>→</span></a>
+            <button type="button" aria-label="Copy install command">
+              <span>$</span> <code>npm i teleportal</code>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4Q15 2 13 2H5Q3 2 3 4V13Q3 15 5 15"/></svg>
+              <small role="status"></small>
+            </button>
+          </div>
+        </div>
+        <HeroEditor/>
+      </section>
+      <div class="band">
+        <div class="wrap runtimes">
+          <span class="eyebrow">Runs on</span>
+          {runtimes.map(([icon,name]) => <strong><img src={`/${icon}.svg`} width="31" alt=""/>{name}</strong>)}
+        </div>
+      </div>
+      <section class="wrap features">
+        <div class="eyebrow">Features</div>
+        <h2>More than document sync.</h2>
+        <div class="grid">
+          {features.map(([title,copy,url,path]) => (
+            <a href={url}>
+              <svg viewBox="0 0 24 24" width="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d={path}/></svg>
+              <h3>{title}</h3><p>{copy}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+      <section id="demo" class="wrap">
+        <div class="eyebrow">Live demo</div>
+        <h2>Write together in real time.</h2>
+        <p>Type a line as Maya, then edit it as Alex. Both editors share the same public document. Click Pepper to inspect the sync traffic in DevTools.</p>
+        <div class="editors">
+          {["Maya", "Alex"].map(user => (
+            <iframe loading="lazy" src={`${demo}&user=${user}`} title={`Shared notes — editing as ${user}`}/>
+          ))}
+        </div>
+        <a class="cta" href="/getting-started/">Build your first app <span>→</span></a>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="/"><img src="/favicon.svg" width="32" alt=""/>Teleportal</a>
+      <a href="https://pckt.blog/b/nick-the-sick/teleportal-a-real-time-collaborative-editing-framework-y5fe174">FOSDEM 2026</a>
+      <a href="https://bsky.app/profile/teleportal.tools">Bluesky</a>
+      <a href={github}>GitHub</a>
+    </footer>
+    <script src="../scripts/cursors.ts"></script>
+    <script>
+      const copy = document.querySelector<HTMLButtonElement>(".actions button")!;
+      const status = copy.querySelector("small")!;
+      let timeout: number;
+      copy.onclick = async () => {
+        const code = copy.querySelector("code")!;
+        try {
+          await navigator.clipboard.writeText(code.textContent!);
+          status.textContent = "Copied!";
+        } catch {
+          window.getSelection()?.selectAllChildren(code);
+          status.textContent = "Select and copy the command";
+        }
+        clearTimeout(timeout);
+        timeout = window.setTimeout(() => status.textContent = "", 2000);
+      };
+    </script>
+  </body>
+</html>

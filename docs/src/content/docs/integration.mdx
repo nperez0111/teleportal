@@ -38,7 +38,7 @@ const server = new Server({
 });
 ```
 
-See [Custom Storage](/docs/advanced/custom-storage/) for custom implementations.
+See [Custom Storage](/advanced/custom-storage/) for custom implementations.
 
 ## Transport
 
@@ -96,7 +96,7 @@ const plaintextProvider = await Provider.create({
 });
 ```
 
-The server enforces that all clients of one document agree on encryption mode (mixing plaintext and encrypted clients on the same document throws). Note that this is distinct from [Encryption at Rest](/docs/guides/encryption-at-rest/), which encrypts data in the storage backend server-side.
+The server enforces that all clients of one document agree on encryption mode (mixing plaintext and encrypted clients on the same document throws). Note that this is distinct from [Encryption at Rest](/guides/encryption-at-rest/), which encrypts data in the storage backend server-side.
 
 ## Runtime
 
@@ -173,7 +173,7 @@ const server = new Server({
 });
 ```
 
-See [Scaling](/docs/advanced/scaling/) for custom deployment strategies.
+See [Scaling](/advanced/scaling/) for custom deployment strategies.
 
 ## Monitoring & Logging
 
@@ -234,6 +234,6 @@ flowchart TD
 
 ## Next Steps
 
-- [Core Concepts](/docs/core-concepts/) - Understand the architecture
-- [Guides](/docs/guides/) - Step-by-step implementation guides
-- [Advanced Topics](/docs/advanced/) - Custom implementations and optimizations
+- [Core Concepts](/core-concepts/protocol/) - Understand the architecture
+- [Guides](/guides/) - Step-by-step implementation guides
+- [Advanced Topics](/advanced/performance/) - Custom implementations and optimizations

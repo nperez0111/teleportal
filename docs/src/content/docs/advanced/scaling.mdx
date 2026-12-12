@@ -270,10 +270,10 @@ Aggregate metrics across all nodes to understand total system load. Use Promethe
 
 Use the `/health` and `/status` endpoints for load balancer health checks. Configure your load balancer to remove unhealthy instances from the pool automatically. Note that the built-in `/health` handler is a liveness stub -- it returns `status: "healthy"` with an empty `checks` object whenever the process is up. For deeper readiness signals (storage or PubSub reachability), derive them from `/status` fields or extend the server's health logic.
 
-See [Observability](/docs/guides/observability/) for full setup details on metrics, health endpoints, and structured logging.
+See [Observability](/guides/observability/) for full setup details on metrics, health endpoints, and structured logging.
 
 ## Next Steps
 
-- [Pub/Sub Guide](/docs/guides/pub-sub/) -- Set up PubSub for multi-server coordination
-- [Performance](/docs/advanced/performance/) -- Optimize throughput and latency
-- [Observability](/docs/guides/observability/) -- Configure metrics, health checks, and logging
+- [Pub/Sub Guide](/guides/pub-sub/) -- Set up PubSub for multi-server coordination
+- [Performance](/advanced/performance/) -- Optimize throughput and latency
+- [Observability](/guides/observability/) -- Configure metrics, health checks, and logging

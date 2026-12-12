@@ -215,7 +215,7 @@ const manager = new ConnectionWorkerManager(transportFactory, {
 });
 ```
 
-See [SharedWorker Guide](/docs/guides/shared-worker/) for full setup details including the worker entry point.
+See [SharedWorker Guide](/guides/shared-worker/) for full setup details including the worker entry point.
 
 ## Connection Optimization
 
@@ -333,7 +333,7 @@ Track these key metrics to identify bottlenecks before they affect users.
 | `teleportal_document_size_bytes`         | Watch for unbounded growth. Set alerts based on your warning threshold. Labeled by `documentId` and `encrypted`. |
 | `teleportal_document_size_warning_total` | Non-zero means documents are approaching your configured thresholds.                                             |
 
-See [Observability Guide](/docs/guides/observability/) for setup instructions, Prometheus scraping configuration, and dashboard examples.
+See [Observability Guide](/guides/observability/) for setup instructions, Prometheus scraping configuration, and dashboard examples.
 
 ## Rate Limiting
 
@@ -364,10 +364,10 @@ const server = new Server({
 
 Rules can track by `"user"`, `"document"`, `"user-document"`, or `"transport"`. All rules must pass for a message to be allowed. You can also set a `maxMessageSize` (default: 10 MB) to reject oversized payloads.
 
-See [Rate Limiting Guide](/docs/guides/rate-limiting/) for details on dynamic limits, storage backends, skip conditions, and event handling.
+See [Rate Limiting Guide](/guides/rate-limiting/) for details on dynamic limits, storage backends, skip conditions, and event handling.
 
 ## Next Steps
 
-- [Scaling](/docs/advanced/scaling/) -- horizontal scaling, PubSub backends, and multi-node deployment
-- [Observability](/docs/guides/observability/) -- Prometheus metrics, health endpoints, and dashboard setup
-- [SharedWorker Guide](/docs/guides/shared-worker/) -- full setup walkthrough for the SharedWorker provider
+- [Scaling](/advanced/scaling/) -- horizontal scaling, PubSub backends, and multi-node deployment
+- [Observability](/guides/observability/) -- Prometheus metrics, health endpoints, and dashboard setup
+- [SharedWorker Guide](/guides/shared-worker/) -- full setup walkthrough for the SharedWorker provider

@@ -3,9 +3,9 @@ title: Getting Started
 description: Build your first real-time collaborative app with Teleportal in under 10 minutes
 ---
 
-import { Card, CardGrid, Code, Tabs, TabItem } from "@astrojs/starlight/components";
+import { LinkCard, CardGrid, Code, Tabs, TabItem } from "@astrojs/starlight/components";
 
-This tutorial walks you through creating a working real-time collaborative app with Teleportal. By the end, you'll have a server syncing Y.js documents and a client that connects, edits, and receives live updates.
+Build a sync server and connect two clients to the same Y.js document. Run them in separate terminals to see how edits sync.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@ You need a JavaScript runtime installed. Teleportal works with:
 - **Bun** (recommended) -- [bun.sh](https://bun.sh)
 - **Node.js 24+** -- [nodejs.org](https://nodejs.org)
 
-You should also have basic familiarity with Y.js. If you haven't used Y.js before, [What is Teleportal?](/docs/what-is-teleportal/) covers the foundations.
+You should also have basic familiarity with Y.js. If you haven't used Y.js before, [What is Teleportal?](/what-is-teleportal/) covers the foundations.
 
 ## Installation
 
@@ -172,13 +172,19 @@ In a real application, the client code runs in a browser and connects to a Y.js 
 ## What's Next
 
 <CardGrid>
-  <Card title="Integration Guide" icon="rocket" href="/docs/integration/">
-    Decide which transport, storage, and auth strategy fits your app
-  </Card>
-  <Card title="Core Concepts" icon="open-book" href="/docs/core-concepts/protocol/">
-    Understand the protocol, server architecture, and provider lifecycle
-  </Card>
-  <Card title="Guides" icon="list-format" href="/docs/guides/">
-    Step-by-step recipes for authentication, persistent storage, scaling, and more
-  </Card>
+  <LinkCard
+    title="Integration Guide"
+    href="/integration/"
+    description="Decide which transport, storage, and auth strategy fits your app"
+  />
+  <LinkCard
+    title="Core Concepts"
+    href="/core-concepts/protocol/"
+    description="Understand the protocol, server architecture, and provider lifecycle"
+  />
+  <LinkCard
+    title="Guides"
+    href="/guides/"
+    description="Step-by-step recipes for authentication, persistent storage, scaling, and more"
+  />
 </CardGrid>

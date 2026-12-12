@@ -49,6 +49,7 @@ await Bun.spawn(
     "bun",
     "build",
     workerSrc,
+    import.meta.dir + "/../src/docs-cursors.ts",
     "--outdir",
     workerOutDir,
     "--target",
@@ -193,6 +194,27 @@ const instance = Bun.serve({
       return new Response(Bun.file(workerOutDir + "/worker.js"), {
         headers: { "Content-Type": "application/javascript" },
       });
+    }
+
+    // Keep the docs build independent of the playground's provider bundle and auth.
+    if (pathname === "/docs-cursors.js") {
+      return new Response(Bun.file(workerOutDir + "/docs-cursors.js"), {
+        headers: { "Content-Type": "application/javascript" },
+      });
+    }
+    if (pathname === "/docs-cursors") {
+      const page = url.searchParams.get("page");
+      if (!page || !/^\/[a-z0-9/-]{1,200}$/i.test(page)) {
+        return new Response("Invalid page", { status: 400 });
+      }
+      const documentId = `docs-presence${page}`;
+      const token = await tokenManager.createToken(crypto.randomUUID(), "docs-presence", [
+        { pattern: documentId, permissions: ["read"] },
+      ]);
+      return new Response(
+        `<!doctype html><meta name="token" content="${token}"><script type="module" src="/docs-cursors.js"></script>`,
+        { headers: { "Content-Type": "text/html", "Cache-Control": "no-store" } },
+      );
     }
 
     // Token API — frontend requests a token from the backend

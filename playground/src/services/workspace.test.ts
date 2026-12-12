@@ -2,6 +2,36 @@ import { expect, test } from "bun:test";
 import * as Y from "yjs";
 import { Workspace } from "./workspace";
 
+test("local content edits bump a page, but loading remote content does not", () => {
+  const workspace = new Workspace(new Y.Doc());
+  for (const id of ["a", "b"])
+    workspace.add({ id, name: id, createdAt: "2020", updatedAt: "2020" });
+  const content = new Y.Doc();
+  const stop = workspace.trackEdits("b", content);
+  const remote = new Y.Doc();
+  remote.getXmlFragment("document").insert(0, [new Y.XmlText("remote")]);
+  Y.applyUpdate(content, Y.encodeStateAsUpdate(remote));
+  expect(workspace.pages()[0].id).toBe("a");
+  content.getXmlFragment("document").insert(0, [new Y.XmlText("local")]);
+  expect(workspace.pages()[0].id).toBe("b");
+  stop();
+});
+
+test("pages sort by latest edit within each parent, falling back to creation time", () => {
+  const workspace = new Workspace(new Y.Doc());
+  const add = (id: string, createdAt: string, updatedAt = createdAt, parentId?: string) =>
+    workspace.add({ id, name: id, createdAt, updatedAt, parentId });
+  add("old", "2020");
+  add("edited", "2021", "2024");
+  add("new", "2023");
+  add("a", "2020", "2022", "edited");
+  add("b", "2021", "2025", "edited");
+  const ids = () => workspace.pages().map((page) => page.id);
+  expect(ids()).toEqual(["edited", "b", "a", "new", "old"]);
+  workspace.update("old", { name: "Revised" });
+  expect(ids()).toEqual(["old", "edited", "b", "a", "new"]);
+});
+
 test("sharing a workspace syncs its profile and pages without the personal workspace", () => {
   const personal = new Workspace(new Y.Doc());
   personal.customize("Personal", "🏡");

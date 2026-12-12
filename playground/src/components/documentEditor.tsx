@@ -69,6 +69,11 @@ export function DocumentEditor({
 
   const [inspecting, setInspecting] = useState(false);
 
+  useEffect(() => {
+    if (documentId && provider?.document === documentId)
+      return fileService.workspace?.trackEdits(documentId, provider.doc);
+  }, [documentId, provider]);
+
   // Expose the provider for console inspection during sync debugging, e.g.
   // `window.__tpProvider.doc.store.pendingStructs` (non-null means the ydoc
   // parked updates on a missing dependency).

@@ -7,11 +7,11 @@ import { fileService } from "../services/fileService";
 function PageFinder({ select, close }: { select: (id: string) => void; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const pages = fileService.documents.filter((page) =>
     page.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const active = pages[index] ?? pages[0];
+  const active = pages.find((page) => page.id === highlightedId) ?? pages[0];
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -45,14 +45,15 @@ function PageFinder({ select, close }: { select: (id: string) => void; close: ()
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setIndex(0);
+            setHighlightedId(null);
           }}
           onKeyDown={(e) => {
             if (!active || e.nativeEvent.isComposing) return;
             if (e.key === "Enter") open(active.id);
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setIndex((index + (e.key === "ArrowDown" ? 1 : -1) + pages.length) % pages.length);
+              const next = pages.indexOf(active) + (e.key === "ArrowDown" ? 1 : -1);
+              setHighlightedId(pages[(next + pages.length) % pages.length].id);
             }
           }}
         />

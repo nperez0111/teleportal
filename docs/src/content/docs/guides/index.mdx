@@ -3,54 +3,101 @@ title: Guides
 description: Step-by-step guides for common Teleportal scenarios
 ---
 
-import { Card, CardGrid } from "@astrojs/starlight/components";
+import { LinkCard, CardGrid } from "@astrojs/starlight/components";
 
-These guides walk you through implementing common Teleportal features and patterns. Each guide includes working code examples and explanations.
+Choose a task below, or [build your first sync server](/getting-started/) if you're starting from scratch.
 
-<CardGrid stagger>
-  <Card title="WebSocket Only" icon="seti:html" href="/docs/guides/websocket-only/">
-    Minimal server setup with WebSocket transport and in-memory storage
-  </Card>
-  <Card title="HTTP Transport" icon="seti:html" href="/docs/guides/http-transport/">
-    Using HTTP/SSE transport for environments where WebSockets are blocked
-  </Card>
-  <Card title="Fallback Connection" icon="seti:html" href="/docs/guides/fallback-connection/">
-    Automatic fallback from WebSocket to HTTP when WebSocket fails
-  </Card>
-  <Card title="SharedWorker Connection" icon="seti:html" href="/docs/guides/shared-worker/">
-    Offload sync to a SharedWorker so multiple tabs share one connection
-  </Card>
-  <Card title="Authentication" icon="seti:lock" href="/docs/guides/authentication/">
-    JWT token-based authentication with permission management
-  </Card>
-  <Card title="Encryption Keys" icon="seti:lock" href="/docs/guides/encryption-keys/">
-    Managing encryption keys for end-to-end encrypted documents
-  </Card>
-  <Card title="Persistent Storage" icon="seti:db" href="/docs/guides/persistent-storage/">
-    Using persistent storage backends instead of in-memory storage
-  </Card>
-  <Card title="Custom Storage" icon="seti:db" href="/docs/guides/custom-storage/">
-    Implementing a custom storage backend
-  </Card>
-  <Card title="Encryption at Rest" icon="seti:lock" href="/docs/guides/encryption-at-rest/">
-    Server-side storage encryption (separate from the default content E2EE)
-  </Card>
-  <Card title="File Transfers" icon="seti:html" href="/docs/guides/file-transfers/">
-    Upload and download files through the Teleportal protocol
-  </Card>
-  <Card title="Custom RPC Methods" icon="seti:html" href="/docs/guides/rpc-extensions/">
-    Extend the protocol with your own request/response methods
-  </Card>
-  <Card title="Pub/Sub" icon="seti:db" href="/docs/guides/pub-sub/">
-    Multi-server setup with pub/sub for horizontal scaling
-  </Card>
-  <Card title="Rate Limiting" icon="seti:html" href="/docs/guides/rate-limiting/">
-    Rate limiting client messages to prevent abuse
-  </Card>
-  <Card title="Observability" icon="information" href="/docs/guides/observability/">
-    Monitoring and health checks with Prometheus metrics
-  </Card>
-  <Card title="Cloudflare Workers" icon="seti:html" href="/docs/guides/cloudflare-workers/">
-    Run a sync server on Cloudflare Workers with Durable Object storage
-  </Card>
+## Connect clients
+
+<CardGrid>
+  <LinkCard
+    title="WebSocket Only"
+    href="/guides/websocket-only/"
+    description="Minimal server setup with WebSocket transport and in-memory storage"
+  />
+  <LinkCard
+    title="HTTP Transport"
+    href="/guides/http-transport/"
+    description="Using HTTP/SSE transport for environments where WebSockets are blocked"
+  />
+  <LinkCard
+    title="Fallback Connection"
+    href="/guides/fallback-connection/"
+    description="Automatic fallback from WebSocket to HTTP when WebSocket fails"
+  />
+  <LinkCard
+    title="SharedWorker Connection"
+    href="/guides/shared-worker/"
+    description="Offload sync to a SharedWorker so multiple tabs share one connection"
+  />
+</CardGrid>
+
+## Control access and protect data
+
+<CardGrid>
+  <LinkCard
+    title="Authentication"
+    href="/guides/authentication/"
+    description="JWT token-based authentication with permission management"
+  />
+  <LinkCard
+    title="Rate Limiting"
+    href="/guides/rate-limiting/"
+    description="Rate limiting client messages to prevent abuse"
+  />
+  <LinkCard
+    title="Encryption Keys"
+    href="/guides/encryption-keys/"
+    description="Managing encryption keys for end-to-end encrypted documents"
+  />
+  <LinkCard
+    title="Encryption at Rest"
+    href="/guides/encryption-at-rest/"
+    description="Server-side storage encryption (separate from the default content E2EE)"
+  />
+</CardGrid>
+
+## Store and exchange data
+
+<CardGrid>
+  <LinkCard
+    title="Persistent Storage"
+    href="/guides/persistent-storage/"
+    description="Using persistent storage backends instead of in-memory storage"
+  />
+  <LinkCard
+    title="Custom Storage"
+    href="/guides/custom-storage/"
+    description="Implementing a custom storage backend"
+  />
+  <LinkCard
+    title="File Transfers"
+    href="/guides/file-transfers/"
+    description="Upload and download files through the Teleportal protocol"
+  />
+  <LinkCard
+    title="Custom RPC Methods"
+    href="/guides/rpc-extensions/"
+    description="Extend the protocol with your own request/response methods"
+  />
+</CardGrid>
+
+## Deploy and monitor
+
+<CardGrid>
+  <LinkCard
+    title="Pub/Sub"
+    href="/guides/pub-sub/"
+    description="Multi-server setup with pub/sub for horizontal scaling"
+  />
+  <LinkCard
+    title="Observability"
+    href="/guides/observability/"
+    description="Monitoring and health checks with Prometheus metrics"
+  />
+  <LinkCard
+    title="Cloudflare Workers"
+    href="/guides/cloudflare-workers/"
+    description="Run a sync server on Cloudflare Workers with Durable Object storage"
+  />
 </CardGrid>

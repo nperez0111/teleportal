@@ -45,25 +45,45 @@ export class Workspace {
   pages() {
     const result: Page[] = [];
     function visit(parent: TreeNode<PageInfo>, fields: Y.Map<Y.Map<string>>) {
-      const children = parent.children.sort(
-        (a, b) => a.meta!.createdAt.localeCompare(b.meta!.createdAt) || a.id.localeCompare(b.id),
-      );
-      for (const child of children) {
+      const children = parent.children.map((child) => {
         const info = child.meta!;
         const data = fields.get(child.id);
-        result.push({
+        const page = {
           ...info,
           id: child.id,
           parentId: parent.parent ? parent.id : undefined,
           name: data?.get("name") ?? "Untitled",
           icon: data?.get("icon"),
           updatedAt: data?.get("updatedAt") ?? info.createdAt,
-        });
+        };
+        return { child, page };
+      });
+      children.sort(
+        ({ page: a }, { page: b }) =>
+          b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+      );
+      for (const { child, page } of children) {
+        result.push(page);
         visit(child, fields);
       }
     }
     visit(this.tree.root, this.fields);
     return result;
+  }
+
+  trackEdits(id: string, doc: Y.Doc) {
+    let lastWrite = 0;
+    const record = (transaction: Y.Transaction) => {
+      const body = doc.share.get("document");
+      if (!transaction.local || !body || !transaction.changedParentTypes.has(body)) return;
+      // Publish the first edit immediately, then throttle workspace writes while typing.
+      const now = Date.now();
+      if (now - lastWrite < 1000) return;
+      lastWrite = now;
+      this.update(id, {});
+    };
+    doc.on("afterTransaction", record);
+    return () => doc.off("afterTransaction", record);
   }
 
   add({ id, name, icon, createdAt, updatedAt, encryption, parentId }: Page) {
