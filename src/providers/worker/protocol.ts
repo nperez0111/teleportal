@@ -15,6 +15,7 @@ export type UpstreamMessage =
   | { type: "switch-transport"; transport: string; requestId: string }
   | { type: "flush-sync" }
   | { type: "flush-async"; requestId: string }
+  | { type: "cancel-flush"; requestId: string }
   | { type: "destroy"; tabId: string }
   | { type: "network-status"; online: boolean }
   | { type: "heartbeat" }

@@ -54,9 +54,12 @@ The `Connection` interface defines the contract for network connections. It is i
   - Returns the number of messages queued (0 if batching is disabled or nothing pending)
   - Does NOT wait for messages to be sent or acknowledged
 
-- **`async flushAsync(): Promise<void>`**
-  - Flushes pending batched updates and waits for them to be sent and acknowledged
-  - Useful before `destroy()` or when you need to ensure updates are persisted
+- **`async flushAsync(signal?: AbortSignal): Promise<void>`**
+  - Flushes pending batches and waits for acknowledgements, including retries after rate limits.
+  - Rejects when disconnected, when offline messages are still buffered, or when delivery fails. A failed document update causes flushes on the shared connection to reject until reconnect.
+  - Pass `AbortSignal.timeout(ms)` to bound the wait. A direct connection can keep retrying unacknowledged edits indefinitely. Aborting cancels only the wait.
+  - Before closing a provider, use `await provider.flush()` to include edits still being encrypted and pending inbound work. Its default timeout is 500 ms.
+  - If encryption fails, the provider holds the edit and later updates in memory. A subsequent `provider.flush()` retries the failed encoding. Keep the provider open until the retry succeeds.
 
 - **`async send(message: Message): Promise<void>`**
   - Sends a message to the server with in-flight tracking and batching

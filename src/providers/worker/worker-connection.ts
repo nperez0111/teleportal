@@ -223,6 +223,8 @@ export class WorkerConnection extends Observable<ConnectionEvents> implements Co
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pendingRequests.delete(msg.requestId);
+        if (msg.type === "flush-async")
+          this.#postUpstream({ type: "cancel-flush", requestId: msg.requestId });
         reject(new Error(`Worker RPC "${msg.type}" timed out after ${RPC_TIMEOUT_MS}ms`));
       }, RPC_TIMEOUT_MS);
       this.#pendingRequests.set(msg.requestId, { resolve, reject, timer });
@@ -336,9 +338,24 @@ export class WorkerConnection extends Observable<ConnectionEvents> implements Co
     return 0;
   }
 
-  async flushAsync(): Promise<void> {
+  async flushAsync(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (this.#destroyed) throw new Error("Connection destroyed");
     const requestId = String(this.#nextRequestId++);
-    await this.#rpc({ type: "flush-async", requestId });
+    const abort = () => {
+      const pending = this.#pendingRequests.get(requestId);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.#pendingRequests.delete(requestId);
+      this.#postUpstream({ type: "cancel-flush", requestId });
+      pending.reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      await this.#rpc({ type: "flush-async", requestId });
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
   }
 
   async destroy(): Promise<void> {

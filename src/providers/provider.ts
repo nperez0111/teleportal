@@ -46,7 +46,7 @@ export type PresenceEvent = {
 
 export type DefaultTransportProperties = {
   /** Wait until local edits have reached the connection before flushing it. */
-  drainPendingUpdates?: () => Promise<void>;
+  drainPendingUpdates?: (signal?: AbortSignal) => Promise<void>;
   synced: Promise<void>;
   handler: {
     start: () => Promise<Message>;
@@ -781,7 +781,8 @@ export class Provider<
    * patterns where you want to ensure all data is sent before calling destroy().
    *
    * @param timeout Maximum time to wait in milliseconds (default: 500ms)
-   * @returns Promise that resolves when all messages are flushed, or rejects on timeout
+   * @returns Resolves after acknowledgement and inbound processing. Rejects on
+   * delivery failure, destruction, or timeout. A timeout does not cancel edits.
    *
    * @example
    * ```ts
@@ -791,21 +792,28 @@ export class Provider<
    * ```
    */
   public async flush(timeout: number = 500): Promise<void> {
-    const flushPromise = (async () => {
-      await this.transport.drainPendingUpdates?.();
-      await Promise.all([this.#connection.flushAsync(), this.#waitForApplyQueue()]);
-    })();
-
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<void>((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error(`Flush timeout after ${timeout}ms`)), timeout);
-    });
-
-    // Clear the timeout once the race settles so a winning flush doesn't leave
-    // a pending timer alive (up to `timeout` ms) that later rejects into the void.
-    return Promise.race([flushPromise, timeoutPromise]).finally(() => {
-      if (timeoutId !== undefined) clearTimeout(timeoutId);
-    });
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([deadline.signal, this.#abortController.signal]);
+    signal.throwIfAborted();
+    const timer = setTimeout(
+      () => deadline.abort(new Error(`Flush timeout after ${timeout}ms`)),
+      timeout,
+    );
+    // Custom transports and inbound handlers may not support cancellation.
+    const cancelled = Promise.withResolvers<never>();
+    const onAbort = () => cancelled.reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const flush = async () => {
+        await this.transport.drainPendingUpdates?.(signal);
+        signal.throwIfAborted();
+        await Promise.all([this.#connection.flushAsync(signal), this.#waitForApplyQueue()]);
+      };
+      await Promise.race([flush(), cancelled.promise]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    }
   }
 
   // --- Document switching ---

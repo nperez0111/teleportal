@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach } from "bun:test";
 import * as Y from "yjs";
-import { DocMessage } from "teleportal";
+import { AckMessage, DocMessage } from "teleportal";
 import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
 import type { VersionedUpdate } from "teleportal/protocol";
 import { DirectConnection as Connection } from "../connection";
@@ -53,6 +53,35 @@ describe("WorkerConnection", () => {
     for (const fn of cleanup) fn();
     cleanup = [];
     await tick();
+  });
+
+  it("cancels only the requested flush and leaves the worker connected", async () => {
+    const { workerConn, channel, serverTransport } = setup();
+    const serverConn = new Connection({ transports: [serverTransport], connect: false });
+    cleanup.push(() => {
+      workerConn.destroy();
+      serverConn.destroy();
+      channel.port1.close();
+    });
+    await initAndConnect(workerConn, { batchIntervalMs: 0 });
+    const msg = makeDocUpdate("pending");
+    await workerConn.send(msg);
+    // Keep the peer offline until both waits are registered so it cannot auto-ack.
+    const registered = Promise.withResolvers<void>();
+    let requests = 0;
+    channel.port1.addEventListener("message", ({ data }) => {
+      if (data.type === "flush-async" && ++requests === 2) registered.resolve();
+    });
+    const controller = new AbortController();
+    const pending = workerConn.flushAsync(controller.signal);
+    const other = workerConn.flushAsync();
+    await registered.promise;
+    controller.abort(new Error("cancelled flush"));
+    await expect(pending).rejects.toThrow("cancelled flush");
+    await serverConn.connect();
+    await serverConn.send(new AckMessage({ type: "ack", messageId: msg.id }, undefined));
+    await other;
+    expect(workerConn.state.type).toBe("connected");
   });
 
   it("connects through the proxy and mirrors state", async () => {

@@ -1208,6 +1208,41 @@ describe("Provider", () => {
   // 11. flush()
   // -----------------------------------------------------------------------
   describe("flush()", () => {
+    it("cancels the connection wait when the provider deadline expires", async () => {
+      const { provider, clientConn, serverConn } = await createTestProvider();
+      let signal: AbortSignal | undefined;
+      clientConn.flushAsync = (current?: AbortSignal) => {
+        signal = current;
+        return new Promise<void>((_, reject) => {
+          current?.addEventListener("abort", () => reject(current.reason), { once: true });
+        });
+      };
+      try {
+        await expect(provider.flush(1)).rejects.toThrow("Flush timeout after 1ms");
+        expect(signal?.aborted).toBe(true);
+      } finally {
+        provider.destroy({ destroyConnection: false });
+        await clientConn.destroy();
+        await serverConn.destroy();
+      }
+    });
+
+    it("rejects a pending drain when the provider is destroyed with a shared connection", async () => {
+      const { provider, clientConn, serverConn } = await createTestProvider();
+      const drain = Promise.withResolvers<void>();
+      provider.transport.drainPendingUpdates = () => drain.promise;
+      try {
+        const flushing = provider.flush();
+        provider.destroy({ destroyConnection: false });
+        drain.resolve();
+        await expect(flushing).rejects.toThrow();
+        expect(clientConn.destroyed).toBe(false);
+      } finally {
+        await clientConn.destroy();
+        await serverConn.destroy();
+      }
+    });
+
     it("hands encrypted edits to the connection before flushing", async () => {
       const key = await createEncryptionKey().resolve({
         document: "test-doc",

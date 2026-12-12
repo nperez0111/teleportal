@@ -189,10 +189,18 @@ export class ConnectionWorkerManager {
           portState.respond(msg.requestId, "No connection");
           return;
         }
+        const controller = new AbortController();
+        portState.flushes.set(msg.requestId, controller);
         conn.connection
-          .flushAsync()
+          .flushAsync(controller.signal)
           .then(() => portState.respond(msg.requestId))
-          .catch((e: Error) => portState.respond(msg.requestId, e.message));
+          .catch((e: Error) => portState.respond(msg.requestId, e.message))
+          .finally(() => portState.flushes.delete(msg.requestId));
+        break;
+      }
+
+      case "cancel-flush": {
+        portState.flushes.get(msg.requestId)?.abort();
         break;
       }
 
@@ -330,6 +338,7 @@ export class ConnectionWorkerManager {
   #releasePort(portState: PortState): void {
     if (portState.released) return;
     portState.released = true;
+    for (const controller of portState.flushes.values()) controller.abort();
     const conn = portState.managedConnection;
     if (!conn) return;
     this.#sendPendingUnannounces(portState, conn);
@@ -380,6 +389,7 @@ export class ConnectionWorkerManager {
 }
 
 class PortState {
+  readonly flushes = new Map<string, AbortController>();
   port: MessagePort;
   tabId = "";
   online = true;
