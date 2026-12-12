@@ -514,6 +514,168 @@ describe("Connection", () => {
       }
     });
 
+    it("waits for the merged retry ACK and ignores unrelated later traffic", async () => {
+      const timer = new FakeTimer();
+      const conn = new Connection({
+        transports: [clientTransport],
+        connect: false,
+        timer,
+        batchIntervalMs: 1,
+      });
+      await conn.connect();
+      await serverTransport.connect(stubCtx());
+      try {
+        const first = makeDocUpdate("doc", "first");
+        await conn.send(first);
+        let done = false;
+        const flush = conn.flushAsync().then(() => {
+          done = true;
+        });
+        await serverTransport.send(
+          new AckMessage({ type: "ack", messageId: first.id, retryAfter: 1 }, undefined),
+        );
+        await conn.send(makeDocUpdate("doc", "second"));
+        await timer.advance(50);
+        const retry = clientTransport.sentMessages[1];
+        expect(retry.id).not.toBe(first.id);
+        expect(done).toBe(false);
+        await conn.send(makeDocUpdate("other"));
+        conn.flushSync();
+        await serverTransport.send(new AckMessage({ type: "ack", messageId: retry.id }, undefined));
+        await flushMicrotasks();
+        expect(done).toBe(true);
+        await flush;
+        expect(conn.inFlightMessageCount).toBe(1);
+      } finally {
+        await conn.destroy();
+      }
+    });
+
+    for (const reason of ["disconnected", "destroyed", "rejected", "send failed"]) {
+      it(`rejects an active flush when delivery fails: ${reason}`, async () => {
+        const conn = new Connection({ transports: [clientTransport], connect: false });
+        await conn.connect();
+        await serverTransport.connect(stubCtx());
+        try {
+          const msg = makeDocUpdate("doc");
+          await conn.send(msg);
+          if (reason === "send failed") {
+            clientTransport.send = async () => {
+              throw new Error(reason);
+            };
+          }
+          const result = conn.flushAsync().then(
+            () => "success",
+            (error: Error) => error.message,
+          );
+          if (reason === "disconnected") clientTransport.simulateDisconnect();
+          if (reason === "destroyed") await conn.destroy();
+          if (reason === "rejected") {
+            await serverTransport.send(
+              new AckMessage({ type: "ack", messageId: msg.id, error: "rejected" }, undefined),
+            );
+          }
+          await flushMicrotasks();
+          expect(await Promise.race([result, Promise.resolve("pending")])).toContain(reason);
+        } finally {
+          await conn.destroy();
+        }
+      });
+    }
+
+    it("rejects a flush while offline without dropping buffered updates", async () => {
+      const conn = new Connection({
+        transports: [clientTransport],
+        connect: false,
+        batchIntervalMs: 0,
+      });
+      try {
+        const msg = makeDocUpdate("doc");
+        await conn.send(msg);
+        await expect(conn.flushAsync()).rejects.toThrow("buffered");
+        await conn.connect();
+        expect(clientTransport.sentMessages[0].id).toBe(msg.id);
+      } finally {
+        await conn.destroy();
+      }
+    });
+
+    it("cancels a flush without cancelling delivery or another waiter", async () => {
+      const conn = new Connection({ transports: [clientTransport], connect: false });
+      await conn.connect();
+      await serverTransport.connect(stubCtx());
+      try {
+        const msg = makeDocUpdate("doc");
+        await conn.send(msg);
+        const controller = new AbortController();
+        const first = conn.flushAsync(controller.signal).catch((error: Error) => error.message);
+        const second = conn.flushAsync();
+        controller.abort(new Error("cancelled"));
+        await flushMicrotasks();
+        expect(await Promise.race([first, Promise.resolve("pending")])).toBe("cancelled");
+        await serverTransport.send(new AckMessage({ type: "ack", messageId: msg.id }, undefined));
+        await second;
+      } finally {
+        await conn.destroy();
+      }
+    });
+
+    it("reports a rejection received before flush started", async () => {
+      const conn = new Connection({
+        transports: [clientTransport],
+        connect: false,
+        batchIntervalMs: 0,
+      });
+      await conn.connect();
+      await serverTransport.connect(stubCtx());
+      try {
+        const msg = makeDocUpdate("doc");
+        await conn.send(msg);
+        await serverTransport.send(
+          new AckMessage({ type: "ack", messageId: msg.id, error: "too large" }, undefined),
+        );
+        await expect(conn.flushAsync()).rejects.toThrow("too large");
+        await expect(conn.flushAsync()).rejects.toThrow("too large");
+        await conn.disconnect();
+        await conn.connect();
+        await conn.flushAsync();
+      } finally {
+        await conn.destroy();
+      }
+    });
+
+    it("rejects a failed retry but allows a later successful retransmission", async () => {
+      const timer = new FakeTimer();
+      const conn = new Connection({
+        transports: [clientTransport],
+        connect: false,
+        timer,
+        batchIntervalMs: 0,
+        inFlightMessageTimeout: 1,
+      });
+      await conn.connect();
+      await serverTransport.connect(stubCtx());
+      try {
+        const msg = makeDocUpdate("doc");
+        await conn.send(msg);
+        const send = clientTransport.send;
+        clientTransport.send = async () => {
+          throw new Error("retry failed");
+        };
+        const first = conn.flushAsync().catch((error: Error) => error.message);
+        await timer.advance(1);
+        expect(await first).toBe("retry failed");
+        clientTransport.send = send;
+        const second = conn.flushAsync();
+        await timer.advance(1);
+        expect(clientTransport.sentMessages).toHaveLength(2);
+        await serverTransport.send(new AckMessage({ type: "ack", messageId: msg.id }, undefined));
+        await second;
+      } finally {
+        await conn.destroy();
+      }
+    });
+
     it("retransmits a NACKed message after retryAfter instead of dropping it", async () => {
       const conn = new Connection({
         transports: [clientTransport],
@@ -565,6 +727,7 @@ describe("Connection", () => {
       );
       await conn.send(msg);
 
+      const flushing = conn.flushAsync().catch((error: Error) => error.message);
       // NACK every (re)transmission as it arrives.
       let rounds = 0;
       while (conn.inFlightMessageCount > 0 && rounds < 20) {
@@ -581,6 +744,8 @@ describe("Connection", () => {
       // 1 original + 5 retransmits, then dropped from in-flight.
       expect(clientTransport.sentMessages).toHaveLength(6);
       expect(conn.inFlightMessageCount).toBe(0);
+      expect(await flushing).toContain("retry limit");
+      await conn.flushAsync(); // Exhausted RPC retries do not poison future flushes.
 
       await conn.destroy();
     });

@@ -97,6 +97,14 @@ const MIN_BATCH_INTERVAL_MS = 10;
  */
 const MAX_NACK_RETRANSMITS = 5;
 
+type InFlightMessage = {
+  message: Message;
+  timer: ReturnType<typeof setTimeout> | null;
+  nackRetransmits?: number;
+};
+
+type PendingBatch = { updates: VersionedUpdate[]; message: DocMessage<any> };
+
 export class DirectConnection extends Observable<ConnectionEvents> implements Connection {
   static location: { hostname: string } | undefined = globalThis.location;
 
@@ -145,15 +153,14 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
   #messageBuffer: Message[] = [];
 
   // In-flight tracking
-  #inFlightMessages = new Map<
-    string,
-    {
-      message: Message;
-      timer: ReturnType<typeof setTimeout> | null;
-      nackRetransmits?: number;
-    }
-  >();
+  #inFlightMessages = new Map<string, InFlightMessage>();
   #inFlightMessageTimeoutMs: number;
+  #deliveryError?: Error;
+  #flushes = new Set<{
+    pending: Set<string | PendingBatch>;
+    resolve: () => void;
+    reject: (error: unknown) => void;
+  }>();
 
   // Update batching (AIMD)
   #batchIntervalMs: number;
@@ -172,7 +179,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
    * after ~20s of sustained typing and stalls propagation for every peer.
    */
   readonly #configuredBatchIntervalMs: number;
-  #pendingUpdates = new Map<string, { updates: VersionedUpdate[]; message: DocMessage<any> }>();
+  #pendingUpdates = new Map<string, PendingBatch>();
   #batchFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Heartbeat & timeout
@@ -299,6 +306,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
             // again (size limit, apply failure), so stop tracking it and
             // surface the reason instead of retrying.
             if (entry.timer) this.#timerManager.clearTimeout(entry.timer);
+            this.#finishDelivery(entry.message, new Error(error));
             this.#inFlightMessages.delete(messageId);
             if (this.#inFlightMessages.size === 0) {
               this.call("messages-in-flight", false);
@@ -312,6 +320,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
           } else if (retryAfter !== undefined) {
             this.#handleNack(messageId, entry, retryAfter);
           } else {
+            this.#finishDelivery(entry.message);
             if (entry.timer) this.#timerManager.clearTimeout(entry.timer);
             this.#inFlightMessages.delete(messageId);
             if (this.#inFlightMessages.size === 0) {
@@ -507,31 +516,62 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
   }
 
   /**
-   * Flushes pending batched updates and waits for them to be sent and acknowledged.
-   * This is useful before destroy() or when you need to ensure all updates are persisted.
+   * Flush this snapshot of pending and in-flight work. Later traffic only
+   * extends the wait when it merges with a rate-limited update being retried.
    */
-  async flushAsync(): Promise<void> {
-    // Updates may already be in flight when batching is disabled or its timer fired.
-    this.#flushBatch();
-    await this.#waitForInFlightMessages();
+  async flushAsync(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (this.destroyed) throw new Error("Connection destroyed");
+    if (this.#messageBuffer.length) throw new Error("Cannot flush buffered messages");
+    if (this.#state.type !== "connected" || this.#connectionIntent === "manual") {
+      throw new Error("Connection disconnected");
+    }
+    if (this.#deliveryError) throw this.#deliveryError;
+
+    const pending = new Set<string | PendingBatch>(this.#inFlightMessages.keys());
+    for (const batch of this.#pendingUpdates.values()) pending.add(batch);
+    if (!pending.size) return;
+
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const waiter = { pending, resolve, reject };
+    const abort = () => reject(signal?.reason);
+    this.#flushes.add(waiter);
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      this.#flushBatch();
+      await promise;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#flushes.delete(waiter);
+    }
   }
 
-  #waitForInFlightMessages(): Promise<void> {
-    if (this.#inFlightMessages.size === 0) {
-      return Promise.resolve();
+  // A retry can acquire a different wire ID after merging with later edits.
+  #moveDelivery(from: string | PendingBatch, to: string | PendingBatch) {
+    for (const { pending } of this.#flushes) {
+      if (pending.delete(from)) pending.add(to);
     }
-    return new Promise((resolve) => {
-      const cleanup = this.on("messages-in-flight", (hasMessages) => {
-        if (!hasMessages) {
-          cleanup();
-          resolve();
-        }
-      });
-    });
+  }
+
+  #finishDelivery(message: Message, error?: Error) {
+    // A lost edit can precede Provider.flush while it drains its source. All
+    // callers must see the failure until a new connection starts a fresh sync.
+    if (error && this.#isBatchableDocUpdate(message)) this.#deliveryError ??= error;
+    for (const waiter of this.#flushes) {
+      if (!waiter.pending.delete(message.id)) continue;
+      if (error) waiter.reject(error);
+      else if (!waiter.pending.size) waiter.resolve();
+    }
+  }
+
+  #failFlushes(error: Error) {
+    for (const waiter of this.#flushes) waiter.reject(error);
+    this.#flushes.clear();
   }
 
   async destroy(): Promise<void> {
     if (this.destroyed) return;
+    this.#failFlushes(new Error("Connection destroyed"));
     super.destroy();
     this.#connectionIntent = "destroyed";
 
@@ -683,6 +723,13 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       this.#clearUpgradeProbeTimer();
     }
 
+    if (state.type === "connected") {
+      this.#deliveryError = undefined;
+    } else if (previousState.type === "connected") {
+      this.#failFlushes(
+        state.type === "errored" ? state.error : new Error("Connection disconnected"),
+      );
+    }
     this.#state = state;
 
     if (state.type === "connected" && this.#messageReconnectTimeoutMs > 0) {
@@ -838,7 +885,10 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
     if (this.#pendingUpdates.size === 0) return 0;
     this.#flushing = true;
     let count = 0;
-    for (const [, { updates, message }] of this.#pendingUpdates) {
+    const batches = this.#pendingUpdates;
+    this.#pendingUpdates = new Map();
+    for (const batch of batches.values()) {
+      const { updates, message } = batch;
       const batched =
         updates.length === 1
           ? message
@@ -856,10 +906,10 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
               message.context,
               message.encrypted,
             );
+      if (this.#flushes.size) this.#moveDelivery(batch, batched.id);
       void this.#sendOrBuffer(batched);
       count++;
     }
-    this.#pendingUpdates.clear();
     this.#flushing = false;
     return count;
   }
@@ -883,19 +933,12 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
    *   advised delay. Doc messages retry indefinitely; other messages give up
    *   after {@link MAX_NACK_RETRANSMITS} rounds.
    */
-  #handleNack(
-    messageId: string,
-    entry: {
-      message: Message;
-      timer: ReturnType<typeof setTimeout> | null;
-      nackRetransmits?: number;
-    },
-    retryAfterMs: number,
-  ): void {
+  #handleNack(messageId: string, entry: InFlightMessage, retryAfterMs: number): void {
     if (entry.timer) this.#timerManager.clearTimeout(entry.timer);
 
     const retries = (entry.nackRetransmits ?? 0) + 1;
     if (entry.message.type !== "doc" && retries > MAX_NACK_RETRANSMITS) {
+      this.#finishDelivery(entry.message, new Error("NACK retry limit exceeded"));
       this.#inFlightMessages.delete(messageId);
       if (this.#inFlightMessages.size === 0) {
         this.call("messages-in-flight", false);
@@ -922,20 +965,18 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
 
     if (foldIntoBatch) {
       this.#inFlightMessages.delete(messageId);
-      if (this.#inFlightMessages.size === 0) {
-        this.call("messages-in-flight", false);
-      }
       const docMessage = entry.message as DocMessage<any>;
       const update = (docMessage.payload as { update: VersionedUpdate }).update;
-      const pending = this.#pendingUpdates.get(docMessage.document);
-      if (pending) {
-        // The dropped update precedes anything typed since.
-        pending.updates.unshift(update);
-      } else {
-        this.#pendingUpdates.set(docMessage.document, {
-          updates: [update],
-          message: docMessage,
-        });
+      const pending = this.#pendingUpdates.get(docMessage.document) ?? {
+        updates: [],
+        message: docMessage,
+      };
+      // The dropped update precedes anything typed since.
+      pending.updates.unshift(update);
+      this.#pendingUpdates.set(docMessage.document, pending);
+      this.#moveDelivery(messageId, pending);
+      if (this.#inFlightMessages.size === 0) {
+        this.call("messages-in-flight", false);
       }
       // Hold the flush until the server can accept it; updates arriving in
       // the meantime join this batch instead of racing it for tokens.
@@ -956,16 +997,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
         // Disconnect/destroy clears the map (and this timer); re-check anyway.
         if (this.#inFlightMessages.get(messageId) !== entry) return;
         if (this.#state.type === "connected" && this.#activeTransport) {
-          entry.timer = this.#armInFlightTimeout(messageId);
-          this.#activeTransport
-            .send(entry.message)
-            .then(() => {
-              this.call("sent-message", entry.message);
-            })
-            .catch(() => {
-              // Transport failures are handled by the connection error path;
-              // the entry is cleared when the state leaves "connected".
-            });
+          void this.#retry(this.#activeTransport, entry);
         } else {
           // No live transport: requeue through the normal buffer so the
           // reconnect flush retransmits it.
@@ -978,6 +1010,21 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       },
       Math.max(1, retryAfterMs),
     );
+  }
+
+  async #retry(transport: ConnectionTransport, entry: InFlightMessage) {
+    const { message } = entry;
+    entry.timer = this.#armInFlightTimeout(message.id);
+    try {
+      await transport.send(message);
+      this.call("sent-message", message);
+    } catch (error) {
+      if (this.#inFlightMessages.get(message.id) !== entry) return;
+      // This attempt failed, but the next timeout can still recover the edit.
+      for (const waiter of this.#flushes) {
+        if (waiter.pending.has(message.id)) waiter.reject(error);
+      }
+    }
   }
 
   /**
@@ -1002,19 +1049,11 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
         this.#state.type === "connected" &&
         this.#activeTransport
       ) {
-        entry.timer = this.#armInFlightTimeout(messageId);
-        this.#activeTransport
-          .send(entry.message)
-          .then(() => {
-            this.call("sent-message", entry.message);
-          })
-          .catch(() => {
-            // Transport failures are handled by the connection error path;
-            // the entry is cleared when the state leaves "connected".
-          });
+        void this.#retry(this.#activeTransport, entry);
         return;
       }
 
+      this.#finishDelivery(entry.message, new Error("Acknowledgement timeout"));
       this.#inFlightMessages.delete(messageId);
       if (this.#inFlightMessages.size === 0) {
         this.call("messages-in-flight", false);
@@ -1068,7 +1107,12 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       } catch (err) {
         if (message.type !== "ack" && message.type !== "awareness" && message.type !== "presence") {
           const entry = this.#inFlightMessages.get(message.id);
-          if (entry?.timer) this.#timerManager.clearTimeout(entry.timer);
+          if (entry?.message !== message) return;
+          this.#finishDelivery(
+            message,
+            err instanceof Error ? err : new Error("Failed to send message"),
+          );
+          if (entry.timer) this.#timerManager.clearTimeout(entry.timer);
           this.#inFlightMessages.delete(message.id);
           if (this.#inFlightMessages.size === 0) {
             this.call("messages-in-flight", false);
