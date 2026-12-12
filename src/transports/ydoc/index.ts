@@ -122,15 +122,14 @@ export function getYDocSource<Context extends ClientContext>({
     drainPendingUpdates: (signal?: AbortSignal) => Promise<void>;
   }
 > {
-  // Numeric markers acknowledge a drain only after the consumer processes its batch.
-  const channel = createChannel<Message<Context> | number>();
-  const drains = new Map<number, PromiseWithResolvers<void>>();
-  let nextDrain = 0;
+  type DrainMarker = { drain?: PromiseWithResolvers<void> };
+  const channel = createChannel<Message<Context> | DrainMarker>();
+  const drains = new Set<DrainMarker>();
   let isDestroyed = false;
 
   function stopDraining() {
     isDestroyed = true;
-    for (const drain of drains.values()) drain.reject(new Error("Y.Doc source closed"));
+    for (const { drain } of drains) drain?.reject(new Error("Y.Doc source closed"));
     drains.clear();
   }
 
@@ -180,9 +179,9 @@ export function getYDocSource<Context extends ClientContext>({
     if (isDestroyed) return Promise.reject(new Error("Y.Doc source closed"));
     if (signal?.aborted) return Promise.reject(signal.reason);
     flushBatch();
-    const id = nextDrain++;
     const drain = Promise.withResolvers<void>();
-    drains.set(id, drain);
+    const marker: DrainMarker = { drain };
+    drains.add(marker);
     const abort = () => drain.reject(signal?.reason);
     signal?.addEventListener("abort", abort, { once: true });
     // Concurrent drains observe the same attempt. A later drain may retry it.
@@ -193,13 +192,15 @@ export function getYDocSource<Context extends ClientContext>({
       if (isDestroyed || signal?.aborted) return;
       if (failure) {
         failure.reported = true;
-        drain.reject(failure.error);
+        marker.drain?.reject(failure.error);
       } else {
-        channel.send(id);
+        channel.send(marker);
       }
     });
     return drain.promise.finally(() => {
-      drains.delete(id);
+      drains.delete(marker);
+      // A stalled consumer may still have the marker buffered after cancellation.
+      delete marker.drain;
       signal?.removeEventListener("abort", abort);
     });
   }
@@ -270,14 +271,14 @@ export function getYDocSource<Context extends ClientContext>({
     try {
       for await (const batch of channel) {
         // Resume after yield only once the consumer has processed the batch.
-        if (batch.every((item) => typeof item !== "number")) {
+        if (batch.every((item) => "type" in item)) {
           yield batch;
           continue;
         }
-        const messages = batch.filter((item) => typeof item !== "number");
+        const messages = batch.filter((item) => "type" in item);
         if (messages.length) yield messages;
         for (const item of batch) {
-          if (typeof item === "number") drains.get(item)?.resolve();
+          if (!("type" in item)) item.drain?.resolve();
         }
       }
     } finally {

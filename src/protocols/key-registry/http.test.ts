@@ -157,23 +157,6 @@ describe("Key Registry HTTP Handlers", () => {
     expect(bobReturned.k).toBe(bobExpected.k);
   });
 
-  it("should call onRotate with documentId and generation after rotate", async () => {
-    const storage = new InMemoryKeyRegistryStorage();
-    const calls: [string, number][] = [];
-    const handler = getKeyRegistryHandlers({
-      storage,
-      masterSecret: MASTER_SECRET,
-      onRotate: (documentId, generation) => {
-        calls.push([documentId, generation]);
-      },
-    });
-
-    await handler(req("POST", "/keys/doc-1/mint", { userId: "alice" }));
-    await handler(req("POST", "/keys/doc-1/rotate", {}));
-
-    expect(calls).toEqual([["doc-1", 1]]);
-  });
-
   it("notifies an encrypted agent in a room using its local document name", async () => {
     const storage = new InMemoryKeyRegistryStorage();
     await using server = new Server({
@@ -205,17 +188,20 @@ describe("Key Registry HTTP Handlers", () => {
   });
 
   it("returns the committed generation when notifying fails", async () => {
+    const calls: [string, number][] = [];
     const storage = new InMemoryKeyRegistryStorage();
     const handler = getKeyRegistryHandlers({
       storage,
       masterSecret: MASTER_SECRET,
-      onRotate: async () => {
+      onRotate: async (id, generation) => {
+        calls.push([id, generation]);
         throw new Error("notification failed");
       },
     });
     await handler(req("POST", "/keys/doc-1/mint", { userId: "alice" }));
     const response = await handler(req("POST", "/keys/doc-1/rotate", {}));
     expect(response.status).toBe(200);
+    expect(calls).toEqual([["doc-1", 1]]);
     expect(await response.json()).toEqual({ generation: 1 });
     expect((await storage.getMeta("doc-1")).generation).toBe(1);
   });
