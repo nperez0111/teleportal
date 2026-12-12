@@ -194,7 +194,12 @@ export class ConnectionWorkerManager {
         conn.connection
           .flushAsync(controller.signal)
           .then(() => portState.respond(msg.requestId))
-          .catch((e: Error) => portState.respond(msg.requestId, e.message))
+          .catch((error: unknown) =>
+            portState.respond(
+              msg.requestId,
+              (error instanceof Error && error.message) || "Flush failed",
+            ),
+          )
           .finally(() => portState.flushes.delete(msg.requestId));
         break;
       }

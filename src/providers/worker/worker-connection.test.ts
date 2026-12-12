@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "bun:test";
+import { describe, expect, it, afterEach, spyOn } from "bun:test";
 import * as Y from "yjs";
 import { AckMessage, DocMessage } from "teleportal";
 import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
@@ -55,6 +55,24 @@ describe("WorkerConnection", () => {
     await tick();
   });
 
+  it("rejects worker flush failures even without an error message", async () => {
+    const { workerConn, channel } = setup();
+    cleanup.push(() => {
+      workerConn.destroy();
+      channel.port1.close();
+    });
+    await initAndConnect(workerConn);
+    const flush = spyOn(Connection.prototype, "flushAsync");
+    try {
+      for (const reason of [new Error(), "failed", null]) {
+        flush.mockRejectedValueOnce(reason);
+        await expect(workerConn.flushAsync()).rejects.toThrow("Flush failed");
+      }
+    } finally {
+      flush.mockRestore();
+    }
+  });
+
   it("cancels only the requested flush and leaves the worker connected", async () => {
     const { workerConn, channel, serverTransport } = setup();
     const serverConn = new Connection({ transports: [serverTransport], connect: false });
@@ -68,9 +86,15 @@ describe("WorkerConnection", () => {
     await workerConn.send(msg);
     // Keep the peer offline until both waits are registered so it cannot auto-ack.
     const registered = Promise.withResolvers<void>();
-    let requests = 0;
+    const cancelled = Promise.withResolvers<string>();
+    const requests: string[] = [];
     channel.port1.addEventListener("message", ({ data }) => {
-      if (data.type === "flush-async" && ++requests === 2) registered.resolve();
+      if (data.type !== "flush-async") return;
+      requests.push(data.requestId);
+      if (requests.length === 2) registered.resolve();
+    });
+    channel.port2.addEventListener("message", ({ data }) => {
+      if (data.type === "response" && data.requestId === requests[0]) cancelled.resolve(data.error);
     });
     const controller = new AbortController();
     const pending = workerConn.flushAsync(controller.signal);
@@ -78,6 +102,7 @@ describe("WorkerConnection", () => {
     await registered.promise;
     controller.abort(new Error("cancelled flush"));
     await expect(pending).rejects.toThrow("cancelled flush");
+    expect(await cancelled.promise).toBeTruthy();
     await serverConn.connect();
     await serverConn.send(new AckMessage({ type: "ack", messageId: msg.id }, undefined));
     await other;
