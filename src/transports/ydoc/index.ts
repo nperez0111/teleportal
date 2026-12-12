@@ -119,9 +119,10 @@ export function getYDocSource<Context extends ClientContext>({
     ydoc: Y.Doc;
     awareness: Awareness;
     handler: YDocSourceHandler;
+    drainPendingUpdates: () => Promise<void>;
   }
 > {
-  const channel = createChannel<Message<Context>>();
+  const channel = createChannel<Message<Context> | (() => void)>();
   let isDestroyed = false;
 
   let pendingUpdates: UpdateV2[] = [];
@@ -134,7 +135,18 @@ export function getYDocSource<Context extends ClientContext>({
     }
   }
 
-  async function flushBatch() {
+  // Start encryption concurrently but release each result in Y.js clock order.
+  let sends = Promise.resolve();
+  let failure: { error: unknown } | undefined;
+  function enqueue(update: VersionedUpdate) {
+    // Observe rejections immediately, even when an earlier update is still pending.
+    sends = Promise.allSettled([sends, handler.onUpdate(update)]).then(([, result]) => {
+      if (result.status === "fulfilled") channel.trySend(result.value);
+      else failure ??= { error: result.reason };
+    });
+  }
+
+  function flushBatch() {
     clearBatchTimer();
     const updates = pendingUpdates;
     if (updates.length === 0) return;
@@ -144,17 +156,17 @@ export function getYDocSource<Context extends ClientContext>({
       version: 2,
       data: updates.length === 1 ? updates[0] : mergeUpdates(updates),
     };
-    channel.trySend(await handler.onUpdate(merged));
+    enqueue(merged);
   }
 
-  const onUpdate = ydoc.on("update", async (update: Uint8Array, origin: any) => {
+  const onUpdate = ydoc.on("update", (update: Uint8Array, origin: any) => {
     if (origin === getSyncTransactionOrigin(ydoc) || isDestroyed) {
       return;
     }
 
     if (updateBatchIntervalMs <= 0) {
       const versioned: VersionedUpdate = { version: 1, data: update as UpdateV1 };
-      channel.trySend(await handler.onUpdate(versioned));
+      enqueue(versioned);
       return;
     }
 
@@ -163,7 +175,7 @@ export function getYDocSource<Context extends ClientContext>({
     if (batchTimer === null) {
       batchTimer = setTimeout(() => {
         batchTimer = null;
-        void flushBatch();
+        flushBatch();
       }, updateBatchIntervalMs);
     }
   });
@@ -172,7 +184,8 @@ export function getYDocSource<Context extends ClientContext>({
   async function shutdown() {
     if (isDestroyed) return;
     isDestroyed = true;
-    await flushBatch();
+    flushBatch();
+    await sends;
     if (handler.destroy) await handler.destroy();
     channel.close();
   }
@@ -197,7 +210,18 @@ export function getYDocSource<Context extends ClientContext>({
   // Wrap the channel with cleanup on iteration end
   async function* sourceWithCleanup(): AsyncIterable<Message<Context>[]> {
     try {
-      yield* channel;
+      for await (const batch of channel) {
+        // Resume after yield only once the consumer has processed the batch.
+        if (batch.every((item) => typeof item !== "function")) {
+          yield batch;
+          continue;
+        }
+        const messages = batch.filter((item) => typeof item !== "function");
+        if (messages.length) yield messages;
+        for (const item of batch) {
+          if (typeof item === "function") item();
+        }
+      }
     } finally {
       isDestroyed = true;
       clearBatchTimer();
@@ -214,6 +238,17 @@ export function getYDocSource<Context extends ClientContext>({
     ydoc,
     awareness,
     handler,
+    async drainPendingUpdates() {
+      flushBatch();
+      await sends;
+      if (failure) {
+        const { error } = failure;
+        failure = undefined;
+        throw error;
+      }
+      // Enqueuing is insufficient: the provider may still be reading an earlier batch.
+      if (!isDestroyed) await new Promise<void>((resolve) => channel.send(resolve));
+    },
     source: sourceWithCleanup(),
   };
 }
@@ -434,6 +469,7 @@ export function getYTransportFromYDoc<Context extends ClientContext>({
     awareness: Awareness;
     synced: Promise<void>;
     handler: Pick<YDocSourceHandler, "start">;
+    drainPendingUpdates: () => Promise<void>;
   }
 > {
   return compose(

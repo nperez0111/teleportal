@@ -511,10 +511,8 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
    * This is useful before destroy() or when you need to ensure all updates are persisted.
    */
   async flushAsync(): Promise<void> {
-    const count = this.#flushBatch();
-    if (count === 0) return;
-
-    // Wait for the flushed messages to be acknowledged
+    // Updates may already be in flight when batching is disabled or its timer fired.
+    this.#flushBatch();
     await this.#waitForInFlightMessages();
   }
 

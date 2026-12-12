@@ -19,6 +19,7 @@ export function getEncryptedTransport(
     awareness: Awareness;
     synced: Promise<void>;
     handler: EncryptionClient;
+    drainPendingUpdates: () => Promise<void>;
   }
 > {
   const observer = new Observable<{

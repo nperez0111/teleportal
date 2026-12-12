@@ -45,6 +45,8 @@ export type PresenceEvent = {
 };
 
 export type DefaultTransportProperties = {
+  /** Wait until local edits have reached the connection before flushing it. */
+  drainPendingUpdates?: () => Promise<void>;
   synced: Promise<void>;
   handler: {
     start: () => Promise<Message>;
@@ -789,12 +791,10 @@ export class Provider<
    * ```
    */
   public async flush(timeout: number = 500): Promise<void> {
-    const flushPromise = Promise.all([
-      // Flush batched updates and wait for them to be acknowledged
-      this.#connection.flushAsync(),
-      // Wait for the apply queue to drain
-      this.#waitForApplyQueue(),
-    ]).then(() => {});
+    const flushPromise = (async () => {
+      await this.transport.drainPendingUpdates?.();
+      await Promise.all([this.#connection.flushAsync(), this.#waitForApplyQueue()]);
+    })();
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<void>((_, reject) => {

@@ -494,6 +494,26 @@ describe("Connection", () => {
       }
     }
 
+    it("flushAsync waits for an update already in flight with batching disabled", async () => {
+      const conn = new Connection({
+        transports: [clientTransport],
+        connect: false,
+        batchIntervalMs: 0,
+      });
+      await conn.connect();
+      await serverTransport.connect(stubCtx());
+      try {
+        const msg = makeDocUpdate("doc-flush");
+        await conn.send(msg);
+        const flushed = conn.flushAsync().then(() => conn.inFlightMessageCount);
+        await Promise.resolve();
+        await serverTransport.send(new AckMessage({ type: "ack", messageId: msg.id }, undefined));
+        expect(await flushed).toBe(0);
+      } finally {
+        await conn.destroy();
+      }
+    });
+
     it("retransmits a NACKed message after retryAfter instead of dropping it", async () => {
       const conn = new Connection({
         transports: [clientTransport],

@@ -1208,6 +1208,30 @@ describe("Provider", () => {
   // 11. flush()
   // -----------------------------------------------------------------------
   describe("flush()", () => {
+    it("hands encrypted edits to the connection before flushing", async () => {
+      const key = await createEncryptionKey().resolve({
+        document: "test-doc",
+        connection: {} as any,
+      });
+      const { provider, clientTransport, clientConn, serverConn } = await createTestProvider({
+        encryptionKey: key,
+      });
+      try {
+        for (let i = 0; i < 10; i++) provider.doc.getText().insert(i, "x");
+        await provider.flush();
+        expect(
+          clientTransport.sentMessages.filter(
+            (m) => m.type === "doc" && m.payload.type === "update",
+          ),
+        ).toHaveLength(10);
+        expect(clientConn.inFlightMessageCount).toBe(0);
+      } finally {
+        provider.destroy({ destroyConnection: false });
+        await clientConn.destroy();
+        await serverConn.destroy();
+      }
+    });
+
     it("resolves immediately when no messages are pending", async () => {
       const { provider, clientConn, serverConn } = await createTestProvider();
       await flush();

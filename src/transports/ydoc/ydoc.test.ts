@@ -19,6 +19,42 @@ function wrapUpdate(v2: Uint8Array): VersionedUpdate {
 }
 
 describe("ydoc source", () => {
+  it("sends concurrent updates in clock order when encryption finishes in reverse", async () => {
+    const doc = new Y.Doc();
+    const first = Promise.withResolvers<void>();
+    const started: VersionedUpdate[] = [];
+    const source = getYDocSource({
+      document: "test",
+      ydoc: doc,
+      handler: {
+        async onUpdate(update) {
+          started.push(update);
+          if (started.length === 1) await first.promise;
+          return new DocMessage("test", { type: "update", update }, {});
+        },
+        async start() {
+          throw new Error("unexpected start");
+        },
+        async onAwarenessUpdate() {
+          throw new Error("unexpected awareness");
+        },
+      },
+    });
+    doc.getText().insert(0, "a");
+    doc.getText().insert(1, "b");
+    expect(started).toHaveLength(2);
+    first.resolve();
+    const received = [];
+    for await (const batch of source.source) {
+      for (const msg of batch) {
+        if (msg.type === "doc" && msg.payload.type === "update") received.push(msg.payload.update);
+      }
+      if (received.length === 2) break;
+    }
+    doc.destroy();
+    expect(received).toEqual(started);
+  });
+
   it("can read a doc's updates", async () => {
     const doc = new Y.Doc();
     doc.clientID = 200;
@@ -111,6 +147,24 @@ describe("ydoc source", () => {
 });
 
 describe("ydoc source batching", () => {
+  it("drains the pending batch through the consumer before its timer fires", async () => {
+    const doc = new Y.Doc();
+    const source = getYDocSource({ ydoc: doc, document: "test", updateBatchIntervalMs: 60_000 });
+    let count = 0;
+    const consumer = (async () => {
+      for await (const batch of source.source) count += batch.length;
+    })();
+    try {
+      doc.getText().insert(0, "a");
+      doc.getText().insert(1, "b");
+      await source.drainPendingUpdates();
+      expect(count).toBe(1);
+    } finally {
+      doc.destroy();
+      await consumer;
+    }
+  });
+
   it("batches rapid updates into a single merged message", async () => {
     const doc = new Y.Doc();
     const source = getYDocSource({
