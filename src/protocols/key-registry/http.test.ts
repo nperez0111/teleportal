@@ -2,11 +2,16 @@ import { createAgent } from "teleportal/agent";
 import { Server } from "teleportal/server";
 import { MemoryDocumentStorage } from "teleportal/storage";
 import { createKeyRegistryRpc } from "./client";
-import { broadcastKeysRotated } from "./server";
+import { broadcastKeysRotated, getKeyRegistryRpcHandlers } from "./server";
 import { describe, expect, it } from "bun:test";
 import { InMemoryKeyRegistryStorage } from "../../storage/in-memory/key-registry-storage";
 import { getKeyRegistryHandlers } from "./http";
-import { deriveWrappingKey, unwrapDocumentKey, importWrappingKey } from "teleportal/encryption-key";
+import {
+  registryKey,
+  deriveWrappingKey,
+  unwrapDocumentKey,
+  importWrappingKey,
+} from "teleportal/encryption-key";
 
 const MASTER_SECRET = crypto.getRandomValues(new Uint8Array(32));
 
@@ -169,12 +174,14 @@ describe("Key Registry HTTP Handlers", () => {
     expect(calls).toEqual([["doc-1", 1]]);
   });
 
-  it("notifies an agent in a room using its local document name", async () => {
+  it("notifies an encrypted agent in a room using its local document name", async () => {
+    const storage = new InMemoryKeyRegistryStorage();
     await using server = new Server({
       storage: async () => new MemoryDocumentStorage(),
+      rpcHandlers: getKeyRegistryRpcHandlers(storage),
     });
     const handler = getKeyRegistryHandlers({
-      storage: new InMemoryKeyRegistryStorage(),
+      storage,
       masterSecret: MASTER_SECRET,
       onRotate: (id, generation) => broadcastKeysRotated(server.getSession(id), generation),
     });
@@ -186,7 +193,7 @@ describe("Key Registry HTTP Handlers", () => {
     using agent = await createAgent(server, {
       document: "doc-1",
       context: { clientId: "agent", userId: "alice", room },
-      encryptionKey: false,
+      encryptionKey: registryKey({ wrappingKey: await deriveWrappingKey(MASTER_SECRET, "alice") }),
       rpc: { keys: createKeyRegistryRpc },
     });
     await agent.synced;

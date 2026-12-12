@@ -35,9 +35,9 @@ export type KeyResolver = {
  * typically derived by the app server via `deriveWrappingKey()` and embedded
  * in the user's JWT token.
  *
- * Handles key rotation notifications: when the server broadcasts
- * `keysRotated`, the cached key is invalidated and re-fetched on the next
- * operation.
+ * Each resolver caches keys by document. After a rotation notification,
+ * the application must reopen the provider with a fresh resolver to pick up
+ * the new key.
  */
 export function registryKey(opts: {
   wrappingKey: CryptoKey | (() => Promise<CryptoKey>);
@@ -83,7 +83,7 @@ export function registryKey(opts: {
       invalidateCallback = callback;
     },
 
-    /** @internal Called by the key-registry RPC extension on rotation */
+    /** @internal Evict the cached key for a single document. */
     _invalidate(document: string) {
       cache.delete(document);
       invalidateCallback?.(document);

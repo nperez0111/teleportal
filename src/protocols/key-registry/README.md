@@ -98,7 +98,8 @@ const httpHandler = tokenAuthenticatedHTTPHandler({
 });
 ```
 
-The optional HTTP `onRotate` hook runs after storage commits the new generation.
+After storage commits a generation, the HTTP handler awaits the optional
+`onRotate` hook before responding. Set a deadline for any network calls in the hook.
 The example sends `keysRotated` to connected clients on this server. It uses
 the room-qualified ID to look up an existing session without opening one.
 If the hook throws or rejects, the handler logs the failure and still returns
@@ -207,7 +208,7 @@ await fetch(`${TELEPORTAL_URL}/keys/${documentId}/rotate`, {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ excludeUserIds: ["eve"], room: "default" }),
 });
-// Connected clients are notified via keysRotated RPC and re-fetch automatically
+// The onRotate hook above notifies local clients. Each app must switch keys.
 ```
 
 ## HTTP Endpoints
@@ -244,10 +245,11 @@ Key rotation uses optimistic concurrency via a monotonic generation counter — 
 3. Caller calls `keysRotate` with `expectedGeneration` matching the current generation.
 4. Server validates the generation, atomically replaces all wrapped keys, bumps the generation.
 5. If the generation doesn't match (concurrent rotation), the server rejects with a conflict error. The caller retries.
-6. Server broadcasts a `keysRotated` notification to connected clients.
-7. Clients invalidate their cached key and re-fetch on the next operation.
+6. The RPC caller receives the new generation. The server sends `keysRotated` to the other clients in the local session.
+7. The application must switch each active client to the new key before resuming writes.
 
-Old-generation keys are retained in storage so historical encrypted sidecars remain decryptable.
+The registry replaces the wrapped keys. Plan how to preserve access to older
+encrypted content before rotating. Rotation does not re-encrypt existing data.
 
 ### Rotation Notifications on the Client
 
@@ -257,11 +259,16 @@ notification, the client extension only dispatches it to the instance whose `doc
 message — a single shared connection can carry rotations for several open documents without
 cross-talk, and destroying one provider clears only its own callbacks.
 
+The callback receives a generation number. It does not update the active
+provider or clear the resolver cache. To fetch the new key, open a replacement
+provider with a fresh `registryKey({ wrappingKey })` resolver. Clients that
+may have missed a notification can check the generation with `keysMeta`.
+
 ```typescript
 // provider.rpc.keys is this document's KeyRegistryRpc instance
 const unsubscribe = provider.rpc.keys.onKeysRotated((generation) => {
   console.log(`document key rotated to generation ${generation}`);
-  // e.g. invalidate the cached CryptoKey and re-fetch via keysGet
+  // Pause writes and start your application’s key replacement flow here.
 });
 
 // later

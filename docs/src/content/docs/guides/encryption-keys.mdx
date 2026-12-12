@@ -122,6 +122,7 @@ For multi-user applications that need per-user access control and key revocation
 ```typescript
 import { Server } from "teleportal/server";
 import {
+  broadcastKeysRotated,
   getKeyRegistryRpcHandlers,
   getKeyRegistryHandlers,
 } from "teleportal/protocols/key-registry";
@@ -140,12 +141,13 @@ const server = new Server({
 const keyHandlers = getKeyRegistryHandlers({
   storage: keyRegistryStorage,
   masterSecret: MASTER_SECRET,
+  onRotate: (id, generation) => broadcastKeysRotated(server.getSession(id), generation),
 });
 ```
 
 ### Client Setup
 
-The `registryKey` resolver fetches the wrapped key via RPC and unwraps it locally using the wrapping key embedded in the user's JWT. The unwrapped key is cached **per document** (a failed fetch or unwrap does not poison the cache). On key rotation, the key-registry extension invalidates only that document's cached key, so the next access re-fetches the new wrapped key:
+The `registryKey` resolver fetches the wrapped key via RPC and unwraps it locally using the wrapping key embedded in the user's JWT. The resolver caches the unwrapped key **per document** after a successful fetch and unwrap.
 
 ```typescript
 import { Provider } from "teleportal/providers";
@@ -163,6 +165,10 @@ const provider = await Provider.create({
 });
 ```
 
+### Handling rotation
+
+The HTTP hook above sends a best-effort notification to clients connected to the same server. Subscribe with `provider.rpc.keys.onKeysRotated` to learn the new generation. The active provider and resolver keep their current key. Your application must pause writes and reopen the provider with a fresh `registryKey({ wrappingKey })` resolver to use the new key.
+
 ## Choosing a Key Distribution Tier
 
 | Tier           | Mechanism                                     | Per-User Revocation | Server Involvement | Best For                            |
@@ -178,7 +184,7 @@ All three tiers use the same `encryptionKey` option on `Provider.create`. You ca
 - **Never send keys to your server.** Use URL fragments, out-of-band channels, or the key registry for distribution.
 - **Store exported keys securely.** If you persist a key string in localStorage or a database, treat it as a secret.
 - **Use the key registry for production multi-user apps.** It provides per-user revocation, key rotation, and audit via generation counters.
-- **Rotate keys when revoking access.** Removing a user's wrapped key prevents future access, but rotating the document key ensures they cannot decrypt new content even if they cached the old key.
+- **Rotate keys when revoking access.** Clients with a cached key can still read content encrypted with that key. Coordinate the switch to the new key across writers and plan for access to previously encrypted data.
 
 ## Next Steps
 

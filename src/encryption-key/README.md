@@ -75,9 +75,9 @@ not — it returns a `KeyResolver`.)
 On first `resolve` for a document it sends an (encrypted) `keysGet` RPC, receives
 `{ wrappedKey, generation }`, and unwraps `wrappedKey` with the supplied
 `wrappingKey` (a `CryptoKey` or an async factory). The unwrapped key is cached
-**per document**; a failed RPC/unwrap does **not** poison the cache. On key
-rotation the key-registry extension calls the internal `_invalidate(document)`,
-which drops only that document's cached key so the next `resolve` re-fetches.
+**per document** after a successful unwrap. The key-registry extension reports
+rotations through `onKeysRotated`. The application must reopen the provider
+with a fresh resolver to fetch the new key and switch away from the cached key.
 
 ```ts
 import { registryKey, importWrappingKey } from "teleportal/encryption-key";
