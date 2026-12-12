@@ -1,137 +1,132 @@
-import { SettingsManager } from "./settings-manager";
-import { EventManager } from "./event-manager";
-import { FilterManager } from "./filter-manager";
 import { DevtoolsLayout } from "./components/devtools-layout";
+import { getDevtoolsState, type DevtoolsState } from "./state";
 import { devtoolsStyles } from "./styles";
 
-const STYLE_ID = "teleportal-devtools-styles";
+export * from "./state";
 
-function injectStyles() {
-  let styleElement = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+const tag = "teleportal-devtools";
 
-  if (styleElement) {
-    // Update existing styles (for hot-reload)
-    styleElement.textContent = devtoolsStyles;
-  } else {
-    // Create new style element
-    styleElement = document.createElement("style");
-    styleElement.id = STYLE_ID;
-    styleElement.textContent = devtoolsStyles;
-    document.head.append(styleElement);
+export interface TeleportalDevtoolsElement extends HTMLElement {
+  state: DevtoolsState;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "teleportal-devtools": TeleportalDevtoolsElement;
   }
 }
-export type DevtoolsState = ReturnType<typeof createDevtoolsState>;
 
-/**
- * Creates a fresh, isolated devtools state. Most integrations should use
- * {@link getDevtoolsState} instead so history survives panel close/open.
- */
-export function createDevtoolsState() {
-  const settingsManager = new SettingsManager();
-  const eventManager = new EventManager(settingsManager);
-  const filterManager = new FilterManager(settingsManager);
-  return {
-    settingsManager,
-    eventManager,
-    filterManager,
+/** Call once for declarative markup. Importing the module alone is SSR-safe. */
+export function defineTeleportalDevtools() {
+  if (customElements.get(tag)) return;
+
+  class TeleportalDevtools extends HTMLElement implements TeleportalDevtoolsElement {
+    #root = this.attachShadow({ mode: "open" });
+    #state?: DevtoolsState;
+    #detach?: () => void;
+
+    constructor() {
+      super();
+      const style = document.createElement("style");
+      style.textContent = devtoolsStyles;
+      this.#root.append(style);
+      // Upgrade a property assigned before the element was registered.
+      if (Object.hasOwn(this, "state")) {
+        this.#state = this.state;
+        Reflect.deleteProperty(this, "state");
+      }
+    }
+
+    get state() {
+      return this.#state ?? getDevtoolsState();
+    }
+
+    set state(value: DevtoolsState) {
+      if (value === this.#state) return;
+      this.#state = value;
+      this.#unmount();
+      if (this.isConnected) this.#mount();
+    }
+
+    connectedCallback() {
+      if (this.isConnected && !this.#detach) this.#mount();
+    }
+
+    disconnectedCallback() {
+      // Reparenting a connected panel should preserve its selection and scroll.
+      if (!this.isConnected) this.#unmount();
+    }
+
+    #unmount() {
+      this.#detach?.();
+      this.#detach = undefined;
+    }
+
+    #mount() {
+      const { settingsManager, filterManager, eventManager } = this.state;
+      const layout = new DevtoolsLayout(settingsManager, filterManager, eventManager);
+      const element = layout.getElement();
+      this.#root.append(element);
+      const unsubscribe = subscribeToUpdates(this.state, layout);
+      this.#detach = () => {
+        unsubscribe();
+        layout.destroy();
+        element.remove();
+      };
+      layout.update();
+    }
+  }
+
+  customElements.define(tag, TeleportalDevtools);
+}
+
+export function createTeleportalDevtools(state = getDevtoolsState()): TeleportalDevtoolsElement {
+  defineTeleportalDevtools();
+  const element = document.createElement(tag);
+  element.state = state;
+  return element;
+}
+
+// Capture is synchronous. Sample live traffic at most ten times per second;
+// filters and settings bypass the sample interval, tabs render directly.
+function subscribeToUpdates(
+  { eventManager, filterManager, settingsManager }: DevtoolsState,
+  layout: DevtoolsLayout,
+) {
+  let frame: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let nextPaint = 0;
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    frame = timer = undefined;
   };
-}
-
-let sharedState: DevtoolsState | null = null;
-
-/**
- * Returns the shared devtools state, creating it on first call. The state
- * keeps collecting messages, documents, presence, and the connection timeline
- * while the panel is closed (bounded by the message limit), so reopening the
- * devtools shows history instead of starting empty.
- */
-export function getDevtoolsState(): DevtoolsState {
-  if (!sharedState) {
-    sharedState = createDevtoolsState();
-  }
-  return sharedState;
-}
-
-/**
- * Tears down the shared state entirely: unsubscribes from all teleportal
- * events and drops collected history. Only needed when the host app wants to
- * stop background collection — closing the panel doesn't require this.
- */
-export function destroyDevtoolsState() {
-  if (sharedState) {
-    sharedState.eventManager.destroy();
-    sharedState = null;
-  }
-}
-
-export function createTeleportalDevtools(
-  { settingsManager, eventManager, filterManager }: DevtoolsState = getDevtoolsState(),
-): HTMLElement {
-  injectStyles();
-
-  const layout = new DevtoolsLayout(
-    settingsManager,
-    filterManager,
-    () => {
-      eventManager.clearMessages();
-    },
-    (name: string) => {
-      eventManager.switchTransport(name);
-    },
-    {
-      getConnectionState: () => eventManager.getConnectionState(),
-      getConnection: () => eventManager.getConnection(),
-      getTimeline: () => eventManager.getConnectionTimeline(),
-      getStatistics: () => eventManager.getStatistics(),
-      getLastConnectedAt: () => eventManager.getLastConnectedAt(),
-    },
-  );
-
-  const updateUI = () => {
-    const messages = eventManager.getMessages();
-    const generation = eventManager.getGeneration();
-
-    layout.update({
-      filteredMessages: filterManager.getFilteredMessages(messages, generation),
-      connectionState: eventManager.getConnectionState(),
-      statistics: eventManager.getStatistics(),
-      availableDocuments: filterManager.getAvailableDocuments(messages, generation),
-      availableMessageTypes: filterManager.getAvailableMessageTypes(messages, generation),
-      filters: filterManager.getFilters(),
-      documents: eventManager.getDocuments(),
-      presencePeers: eventManager.getPresencePeers(),
-      presenceFeed: eventManager.getPresenceFeed(),
-      transferProgress: eventManager.getTransferProgress(),
+  const schedule = () => {
+    if (document.hidden || frame !== undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      if (document.hidden) return;
+      nextPaint = performance.now() + 100;
+      layout.update();
     });
   };
-
-  let rafId: number | null = null;
-  const scheduleUpdate = () => {
-    if (rafId !== null) return;
-    rafId = requestAnimationFrame(() => {
-      rafId = null;
-      updateUI();
-    });
-  };
-
-  const unsubscribeEventManager = eventManager.subscribe(scheduleUpdate);
-  const unsubscribeFilterManager = filterManager.subscribe(scheduleUpdate);
-  const unsubscribeSettingsManager = settingsManager.subscribe(scheduleUpdate);
-
-  updateUI();
-
-  const rootElement = layout.getElement();
-
-  // Detaches the UI only. The state object (and its event subscriptions) is
-  // owned by the caller — the shared state from getDevtoolsState() keeps
-  // collecting so a reopened panel shows history. Use destroyDevtoolsState()
-  // to stop collection entirely.
-  (rootElement as any).__teleportalDevtoolsCleanup = () => {
+  const unsubscribeEventManager = eventManager.subscribe(() => {
+    if (document.hidden || timer !== undefined || frame !== undefined) return;
+    const delay = nextPaint - performance.now();
+    if (delay > 0) timer = setTimeout(schedule, delay);
+    else schedule();
+  });
+  const visibility = () => (document.hidden ? cancel() : schedule());
+  document.addEventListener("visibilitychange", visibility);
+  const unsubscribeFilterManager = filterManager.subscribe(schedule);
+  const unsubscribeSettingsManager = settingsManager.subscribe(schedule);
+  return () => {
+    cancel();
+    document.removeEventListener("visibilitychange", visibility);
     unsubscribeEventManager();
     unsubscribeFilterManager();
     unsubscribeSettingsManager();
-    layout.destroy();
   };
-
-  return rootElement;
 }

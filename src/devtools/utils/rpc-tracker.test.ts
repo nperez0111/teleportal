@@ -3,6 +3,7 @@ import { RpcMessage } from "teleportal/protocol";
 import type { FileTransferProgress } from "teleportal/protocols/file";
 import type { DevtoolsMessage } from "../types";
 import { buildRpcGroups } from "./rpc-tracker";
+import { rpcOutcome, rpcPreview } from "./rpc-summary";
 
 let now = 1000;
 
@@ -60,6 +61,28 @@ function streamPart(
 }
 
 describe("buildRpcGroups", () => {
+  it("keeps response and subsequent stream parts in capture order even with equal timestamps", () => {
+    const req = request("fileDownload");
+    const entries = [
+      { ...wrap(req, 1000), id: "local-occurrence" },
+      wrap(response("fileDownload", req.id), 1001),
+      wrap(streamPart("fileDownload", req.id, { chunkIndex: 0 }), 1001),
+    ];
+    const group = buildRpcGroups(entries).groups.get("local-occurrence")!;
+    expect(group.members).toEqual(entries);
+    expect(group.request?.message.id).toBe(req.id);
+  });
+
+  it("summarizes the application result separately from the RPC success wrapper", () => {
+    const req = request("milestoneList", { method: "milestoneList", includeDeleted: false });
+    const group = buildRpcGroups([
+      wrap(req),
+      wrap(response("milestoneList", req.id, { milestones: [] })),
+    ]).groups.get(req.id)!;
+    expect(rpcPreview(group.request!)).toBe("includeDeleted: false");
+    expect(rpcOutcome(group)).toBe("Returned 0 snapshots.");
+  });
+
   it("pairs a response to its request by originalRequestId and computes latency", () => {
     const req = request("listMilestones");
     const reqMsg = wrap(req, 1000);

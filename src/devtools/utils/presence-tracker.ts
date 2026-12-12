@@ -118,6 +118,10 @@ export class PresenceTracker {
     return true;
   }
 
+  get size() {
+    return this.peers.size;
+  }
+
   getPeers(): PresencePeer[] {
     return [...this.peers.values()].sort((a, b) => a.joinedAt - b.joinedAt);
   }

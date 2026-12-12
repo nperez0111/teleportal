@@ -1,5 +1,6 @@
 import type { Message, RawReceivedMessage } from "teleportal";
 import type { Provider } from "teleportal/providers";
+import type { AwarenessChange } from "./utils/awareness-tracker";
 
 export type DevtoolsMessage = {
   id: string;
@@ -9,6 +10,7 @@ export type DevtoolsMessage = {
   document: string | undefined;
   provider: Provider;
   connection: any;
+  awarenessChanges?: AwarenessChange[];
   ackedBy?: {
     ackMessageId: string;
     ackMessage: Message | RawReceivedMessage;
@@ -23,6 +25,11 @@ export type DevtoolsMessage = {
 export type DocumentSyncPhase = "idle" | "sync-step-1" | "sync-step-2" | "synced";
 
 export type DocumentState = {
+  changes: { timestamp: number; local: boolean; roots: string[]; bytes: number }[];
+  offlineChanges: number;
+  lastSynced?: number;
+  handshakeStart?: number;
+  handshakeMs?: number;
   id: string;
   name: string;
   provider: Provider;

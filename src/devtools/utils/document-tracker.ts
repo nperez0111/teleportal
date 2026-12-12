@@ -1,9 +1,50 @@
 import type { Provider } from "teleportal/providers";
 import type { Message, RawReceivedMessage } from "teleportal";
 import type { DocumentState } from "../types";
+import { AbstractType } from "yjs";
+
+export function documentFields(state: DocumentState) {
+  const doc = state.provider?.document === state.id ? state.provider.doc : undefined;
+  // Remote updates can register bare AbstractType placeholders before the
+  // application declares its shared types. Concrete types may legitimately be empty.
+  return doc ? [...doc.share].filter(([, type]) => type.constructor !== AbstractType) : [];
+}
 
 export class DocumentTracker {
+  private roster: DocumentState[] = [];
   private documents = new Map<string, DocumentState>();
+  private detach = new Map<string, () => void>();
+  constructor(private onChange?: () => void) {}
+
+  private observe(state: DocumentState) {
+    const doc = state.provider?.doc;
+    if (!doc || state.provider.document !== state.id) return;
+    const record = (
+      update: Uint8Array,
+      _origin: unknown,
+      _doc: unknown,
+      transaction: import("yjs").Transaction,
+    ) => {
+      const roots: string[] = [];
+      for (const [key, value] of doc.share)
+        if (transaction.changedParentTypes.has(value)) roots.push(key);
+      state.changes.unshift({
+        timestamp: Date.now(),
+        local: transaction.local,
+        roots,
+        bytes: update.byteLength,
+      });
+      if (state.changes.length > 100) state.changes.pop();
+      // Use edit order even when two updates share a millisecond.
+      if (this.roster[0] !== state) {
+        this.roster = [state, ...this.roster.filter((doc) => doc !== state)];
+      }
+      if (transaction.local && state.provider.state.type !== "connected") state.offlineChanges++;
+      this.onChange?.();
+    };
+    doc.on("updateV2", record);
+    this.detach.set(state.id, () => doc.off("updateV2", record));
+  }
 
   addDocument(
     id: string,
@@ -14,6 +55,8 @@ export class DocumentTracker {
     let doc = this.documents.get(id);
     if (!doc) {
       doc = {
+        changes: [],
+        offlineChanges: 0,
         id,
         name: name || id,
         provider,
@@ -26,8 +69,15 @@ export class DocumentTracker {
         bytesReceived: 0,
         lastActivity: Date.now(),
       };
+      this.roster = [...this.roster, doc];
       this.documents.set(id, doc);
-    } else if (options?.parentId && !doc.parentId) {
+      this.observe(doc);
+    } else if (provider?.document === id && doc.provider !== provider) {
+      this.detach.get(id)?.();
+      doc.provider = provider;
+      this.observe(doc);
+    }
+    if (options?.parentId && !doc.parentId) {
       doc.parentId = options.parentId;
       doc.isSubdoc = true;
     }
@@ -35,6 +85,9 @@ export class DocumentTracker {
   }
 
   removeDocument(id: string): void {
+    this.detach.get(id)?.();
+    this.detach.delete(id);
+    this.roster = this.roster.filter((doc) => doc.id !== id);
     this.documents.delete(id);
   }
 
@@ -61,12 +114,18 @@ export class DocumentTracker {
     if (message.type === "doc") {
       switch (message.payload.type) {
         case "sync-step-1":
+          if (doc.syncPhase === "synced" || doc.handshakeStart === undefined)
+            doc.handshakeStart = doc.lastActivity;
           doc.syncPhase = "sync-step-1";
           break;
         case "sync-step-2":
           doc.syncPhase = "sync-step-2";
           break;
         case "sync-done":
+          doc.lastSynced = doc.lastActivity;
+          doc.handshakeMs =
+            doc.handshakeStart === undefined ? undefined : doc.lastSynced - doc.handshakeStart;
+          doc.offlineChanges = 0;
           doc.syncPhase = "synced";
           break;
       }
@@ -77,6 +136,7 @@ export class DocumentTracker {
   resetSyncState(): void {
     for (const doc of this.documents.values()) {
       doc.syncPhase = "idle";
+      doc.handshakeStart = undefined;
     }
   }
 
@@ -85,7 +145,7 @@ export class DocumentTracker {
   }
 
   getAllDocuments(): DocumentState[] {
-    return [...this.documents.values()];
+    return this.roster;
   }
 
   getDocumentsForProvider(provider: Provider): DocumentState[] {
@@ -93,6 +153,9 @@ export class DocumentTracker {
   }
 
   clear(): void {
+    for (const detach of this.detach.values()) detach();
+    this.detach.clear();
+    this.roster = [];
     this.documents.clear();
   }
 }

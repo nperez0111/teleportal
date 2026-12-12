@@ -27,6 +27,7 @@ function loadSettings(): DevtoolsSettings {
   };
 
   try {
+    if (typeof localStorage === "undefined") return defaults;
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored) as Partial<DevtoolsSettings> | null;
@@ -62,6 +63,7 @@ function loadSettings(): DevtoolsSettings {
 
 function saveSettings(settings: DevtoolsSettings) {
   try {
+    if (typeof localStorage === "undefined") return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     // Keep writing legacy key so older code (or other tabs) still see it.
     localStorage.setItem(LEGACY_LIMIT_KEY, String(settings.messageLimit));

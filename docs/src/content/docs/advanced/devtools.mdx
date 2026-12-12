@@ -28,6 +28,20 @@ All settings -- including filters, message limit, and panel state -- persist in 
 
 ## Basic Integration
 
+Register the Web Component once in your browser entry point:
+
+```typescript
+import { defineTeleportalDevtools } from "teleportal/devtools";
+
+defineTeleportalDevtools();
+```
+
+```html
+<teleportal-devtools style="height: 360px"></teleportal-devtools>
+```
+
+The panel fills its container by default. Its open shadow root isolates the panel styles. You can also create the same element programmatically with automatic registration:
+
 ```typescript
 import { createTeleportalDevtools } from "teleportal/devtools";
 
@@ -41,32 +55,18 @@ document.body.appendChild(devtoolsElement);
 ## React Integration
 
 ```tsx
-import { useState, useEffect, useRef } from "react";
-import { createTeleportalDevtools, getDevtoolsState } from "teleportal/devtools";
+import { useEffect, useRef } from "react";
+import { createTeleportalDevtools } from "teleportal/devtools";
 
 export function TeleportalDevtoolsPanel() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const devtoolsRef = useRef<HTMLElement | null>(null);
-  const [state] = useState(() => getDevtoolsState());
 
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const devtoolsElement = createTeleportalDevtools(state);
-    containerRef.current.appendChild(devtoolsElement);
-    devtoolsRef.current = devtoolsElement;
-
-    return () => {
-      if (devtoolsRef.current) {
-        const cleanup = (devtoolsRef.current as any).__teleportalDevtoolsCleanup;
-        if (cleanup) {
-          cleanup();
-        }
-        if (containerRef.current && devtoolsRef.current.parentNode === containerRef.current) {
-          containerRef.current.removeChild(devtoolsRef.current);
-        }
-      }
-    };
+    const panel = createTeleportalDevtools();
+    containerRef.current.append(panel);
+    return () => panel.remove();
   }, []);
 
   return <div ref={containerRef} style={{ height: "100%", width: "100%" }} />;
@@ -79,31 +79,21 @@ In a real application you typically want the devtools to appear only during deve
 
 ```tsx
 // src/components/DevtoolsDrawer.tsx
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createTeleportalDevtools, getDevtoolsState } from "teleportal/devtools";
 
 export function DevtoolsDrawer() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const devtoolsRef = useRef<HTMLElement | null>(null);
   const [state] = useState(() => getDevtoolsState());
 
   useEffect(() => {
     if (!open || !containerRef.current) return;
 
-    const devtoolsElement = createTeleportalDevtools(state);
-    containerRef.current.appendChild(devtoolsElement);
-    devtoolsRef.current = devtoolsElement;
-
-    return () => {
-      if (devtoolsRef.current) {
-        const cleanup = (devtoolsRef.current as any).__teleportalDevtoolsCleanup;
-        if (cleanup) cleanup();
-        devtoolsRef.current.remove();
-        devtoolsRef.current = null;
-      }
-    };
-  }, [open]);
+    const panel = createTeleportalDevtools(state);
+    containerRef.current.append(panel);
+    return () => panel.remove();
+  }, [open, state]);
 
   return (
     <>
@@ -155,8 +145,7 @@ function App() {
 Key points:
 
 - `import.meta.env.DEV` is a Vite built-in that is `true` only during development, so the drawer is tree-shaken out of production builds.
-- The devtools element is created when the drawer opens and cleaned up when it closes, so resources are not held when the panel is hidden.
-- The `__teleportalDevtoolsCleanup` function unsubscribes all event listeners and clears internal state, preventing memory leaks.
+- The drawer starts collection with `getDevtoolsState()` before the first open. Closing it releases the UI while retaining bounded history.
 
 ## Message Monitoring Capabilities
 
@@ -281,19 +270,13 @@ The DevTools store settings in `localStorage` under the key `teleportal-devtools
 
 ### Cleanup
 
-Always call the cleanup function when the devtools element is removed from the DOM to prevent memory leaks from lingering event listeners:
+Removing the element automatically releases its render subscriptions, timers and layout:
 
 ```typescript
-const devtoolsElement = createTeleportalDevtools();
-
-// Later, when cleaning up:
-const cleanup = (devtoolsElement as any).__teleportalDevtoolsCleanup;
-if (cleanup) {
-  cleanup();
-}
+devtoolsElement.remove();
 ```
 
-This unsubscribes from all `teleportalEventClient` event listeners, clears internal state, and removes subscriber callbacks.
+Call `destroyDevtoolsState()` from `teleportal/devtools` after removing all panels to stop shared collection and drop its history.
 
 ## Event System Integration
 

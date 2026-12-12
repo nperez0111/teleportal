@@ -1,12 +1,20 @@
 import type { DevtoolsMessage } from "../types";
+import { activityLabel } from "../utils/activity";
 import {
   getMessageTypeLabel,
-  getMessageTypeColor,
+  formatBytes,
   formatTimestamp,
   formatDuration,
   getAckLatencyLevel,
 } from "../utils/message-utils";
-import { cloneSvg, ICON_ARROW_SENT, ICON_ARROW_RECEIVED } from "../utils/svg-cache";
+import { node } from "./ui";
+
+export function directionCell(direction: DevtoolsMessage["direction"]) {
+  const cell = node("tp-direction");
+  const sent = direction === "sent";
+  cell.append(node(sent ? "tp-tag tp-blue" : "tp-tag tp-ok", sent ? "↑ Sent" : "↓ Received"));
+  return cell;
+}
 
 export function createAckBadge(message: DevtoolsMessage): HTMLElement | null {
   if (!message.ackedBy) return null;
@@ -22,38 +30,33 @@ export function createMessageItem(
   message: DevtoolsMessage,
   isSelected: boolean,
   onClick: () => void,
-  options?: { child?: boolean },
+  options?: { child?: boolean; raw?: boolean },
 ): HTMLElement {
-  const item = document.createElement("div");
+  const item = document.createElement("button");
+  item.type = "button";
   item.className = `devtools-px-2 devtools-py-1.5 devtools-border-b devtools-border-gray-200 devtools-cursor-pointer devtools-hover:bg-gray-50 devtools-transition-colors devtools-text-xs ${
     isSelected ? "devtools-bg-blue-50" : ""
   }${options?.child ? " devtools-child-row" : ""}`;
   item.addEventListener("click", onClick);
 
   const typeLabel = getMessageTypeLabel(message.message);
-  const typeColor = getMessageTypeColor(message.message);
 
   const container = document.createElement("div");
-  container.className = "devtools-message-row";
+  container.className = "tp-event";
 
-  // Direction icon
-  const directionEl = document.createElement("div");
-  directionEl.className = `devtools-direction-icon ${message.direction === "sent" ? "devtools-direction-sent" : "devtools-direction-received"}`;
-  directionEl.title = message.direction === "sent" ? "Sent" : "Received";
-  directionEl.append(
-    cloneSvg(message.direction === "sent" ? ICON_ARROW_SENT : ICON_ARROW_RECEIVED),
-  );
-  container.append(directionEl);
+  const event = document.createElement("div");
+  event.className = "tp-event-title";
 
   // Type badge - fixed width
   const typeBadge = document.createElement("div");
-  typeBadge.className = `devtools-type-badge ${typeColor}`;
-  typeBadge.textContent = typeLabel;
-  container.append(typeBadge);
+  typeBadge.className = "tp-name";
+  typeBadge.textContent = options?.raw ? typeLabel : activityLabel(message);
+  typeBadge.title = `${typeLabel} · ${typeBadge.textContent}`;
+  event.append(typeBadge);
+  container.append(event, directionCell(message.direction));
 
   // ACK indicator with round-trip latency
   const ackBadge = createAckBadge(message);
-  if (ackBadge) container.append(ackBadge);
 
   // Document name - flexible
   const descriptionEl = document.createElement("div");
@@ -66,14 +69,15 @@ export function createMessageItem(
   // Size in bytes
   const sizeEl = document.createElement("div");
   sizeEl.className = "devtools-message-size";
-  sizeEl.textContent = `${message.message.encoded.byteLength}`;
+  sizeEl.textContent = formatBytes(message.message.encoded.byteLength);
   container.append(sizeEl);
 
   // Timestamp
   const timestampEl = document.createElement("div");
   timestampEl.className = "devtools-message-time";
   timestampEl.textContent = formatTimestamp(message.timestamp);
-  container.append(timestampEl);
+  container.prepend(timestampEl);
+  container.append(ackBadge ?? document.createElement("span"));
 
   item.append(container);
   return item;

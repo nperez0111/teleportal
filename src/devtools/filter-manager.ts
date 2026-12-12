@@ -1,14 +1,25 @@
 import type { DevtoolsMessage, FilterState } from "./types";
+import { activityLabel } from "./utils/activity";
 import { getMessageTypeLabel } from "./utils/message-utils";
 import type { SettingsManager } from "./settings-manager";
 
-const searchCache = new WeakMap<DevtoolsMessage, string>();
+const searchCache = new WeakMap<DevtoolsMessage["message"], string>();
 
 function getSearchString(msg: DevtoolsMessage): string {
-  let cached = searchCache.get(msg);
+  let cached = searchCache.get(msg.message);
   if (cached === undefined) {
-    cached = JSON.stringify(msg.message).toLowerCase();
-    searchCache.set(msg, cached);
+    // The message's toJSON adds the entire encoded packet. Search its public
+    // fields instead and skip binary values, including nested RPC payloads.
+    try {
+      cached = JSON.stringify({ ...msg.message }, (_, value) => {
+        if (ArrayBuffer.isView(value)) return undefined;
+        return typeof value === "bigint" ? String(value) : value;
+      }).toLowerCase();
+    } catch {
+      // Custom RPC values or context may be circular. Metadata still matches.
+      cached = "";
+    }
+    searchCache.set(msg.message, cached);
   }
   return cached;
 }
@@ -19,7 +30,8 @@ export class FilterManager {
   private pendingNotify = false;
 
   private cachedFiltered: DevtoolsMessage[] | null = null;
-  private cachedFilteredKey: string | null = null;
+  private cachedFilters?: FilterState;
+  private cachedGeneration = -1;
   private cachedDocs: string[] | null = null;
   private cachedDocsGen = -1;
   private cachedDocsLen = -1;
@@ -47,18 +59,32 @@ export class FilterManager {
     });
   }
 
+  private scope?: FilterState;
+
+  get scoped() {
+    return !!this.scope;
+  }
+
+  scopeDocument(id: string) {
+    this.scope = { documentIds: [id], hiddenMessageTypes: [], direction: "all", searchText: "" };
+    this.emitChange();
+  }
+
   getFilters() {
-    return this.settingsManager.getSettings().filters;
+    return this.scope ?? this.settingsManager.getSettings().filters;
   }
 
   getFilteredMessages(messages: DevtoolsMessage[], generation: number): DevtoolsMessage[] {
     const filters = this.getFilters();
-    const key = `${generation}:${filters.direction}:${filters.searchText}:${filters.documentIds.join(",")}:${filters.hiddenMessageTypes.join(",")}`;
-
-    if (this.cachedFilteredKey === key && this.cachedFiltered) {
+    if (
+      this.cachedGeneration === generation &&
+      this.cachedFilters === filters &&
+      this.cachedFiltered
+    ) {
       return this.cachedFiltered;
     }
 
+    const searchLower = filters.searchText.toLowerCase();
     const result = messages.filter((msg) => {
       if (msg.message.type === "ack") {
         return false;
@@ -72,18 +98,22 @@ export class FilterManager {
         return false;
       }
 
-      const type = getMessageTypeLabel(msg.message);
-      if (filters.hiddenMessageTypes.includes(type)) return false;
-
       if (filters.direction !== "all" && msg.direction !== filters.direction) {
         return false;
       }
 
-      if (filters.searchText) {
-        const searchLower = filters.searchText.toLowerCase();
-        const payloadStr = getSearchString(msg);
+      if (!searchLower && !filters.hiddenMessageTypes.length) return true;
+      const type = getMessageTypeLabel(msg.message);
+      if (filters.hiddenMessageTypes.includes(type)) return false;
+      if (searchLower) {
         const docStr = (msg.document || "").toLowerCase();
-        if (!payloadStr.includes(searchLower) && !docStr.includes(searchLower)) {
+        if (
+          !type.toLowerCase().includes(searchLower) &&
+          !msg.message.id.toLowerCase().includes(searchLower) &&
+          !docStr.includes(searchLower) &&
+          !activityLabel(msg).toLowerCase().includes(searchLower) &&
+          !getSearchString(msg).includes(searchLower)
+        ) {
           return false;
         }
       }
@@ -91,8 +121,12 @@ export class FilterManager {
       return true;
     });
 
+    this.cachedGeneration = generation;
+    this.cachedFilters = filters;
+    const previous = this.cachedFiltered;
+    if (previous && previous.length === result.length && result.every((m, i) => m === previous[i]))
+      return previous;
     this.cachedFiltered = result;
-    this.cachedFilteredKey = key;
     return result;
   }
 
@@ -141,16 +175,14 @@ export class FilterManager {
   }
 
   updateFilters(updates: Partial<FilterState>) {
-    this.settingsManager.updateFilters(updates);
-    this.cachedFiltered = null;
-    this.cachedFilteredKey = null;
+    if (this.scope) this.scope = { ...this.scope, ...updates };
+    else this.settingsManager.updateFilters(updates);
     this.emitChange();
   }
 
   clearFilters() {
-    this.settingsManager.clearFilters();
-    this.cachedFiltered = null;
-    this.cachedFilteredKey = null;
+    if (this.scope) this.scope = undefined;
+    else this.settingsManager.clearFilters();
     this.emitChange();
   }
 }

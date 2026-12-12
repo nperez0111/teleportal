@@ -31,8 +31,10 @@ export type FileTransferSummary = {
  * request message id).
  */
 export type RpcGroup = {
-  /** Request message id, or an orphan key when the request isn't visible. */
+  /** Capture-local occurrence key, not the wire request ID. */
   key: string;
+  /** Capture order, including parts arriving after a response in the same millisecond. */
+  members: DevtoolsMessage[];
   method: string;
   document: string | undefined;
   request: DevtoolsMessage | null;
@@ -124,6 +126,7 @@ export function buildRpcGroups(
       const key = msg.id;
       const group: RpcGroup = {
         key,
+        members: [msg],
         method: rpc.rpcMethod,
         document: msg.document,
         request: msg,
@@ -134,6 +137,7 @@ export function buildRpcGroups(
         lastTimestamp: msg.timestamp,
       };
       groups.set(key, group);
+      aliases.set(msg.message.id, key);
       groupKeyByMessageId.set(msg.id, key);
 
       const payload = successPayloadOf(rpc);
@@ -151,6 +155,7 @@ export function buildRpcGroups(
       if (!groups.has(key)) {
         groups.set(key, {
           key,
+          members: [],
           method: rpc.rpcMethod,
           document: msg.document,
           request: null,
@@ -164,6 +169,7 @@ export function buildRpcGroups(
     }
 
     const group = groups.get(key)!;
+    group.members.push(msg);
     groupKeyByMessageId.set(msg.id, key);
     group.lastTimestamp = Math.max(group.lastTimestamp, msg.timestamp);
 

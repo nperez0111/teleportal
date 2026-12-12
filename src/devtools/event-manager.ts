@@ -7,8 +7,9 @@ import type {
   DocumentState,
   Statistics,
 } from "./types";
-import type { Message, RawReceivedMessage } from "teleportal";
 import { DocumentTracker } from "./utils/document-tracker";
+import { AwarenessTracker, decodeAwareness } from "./utils/awareness-tracker";
+import { decryptUpdate } from "teleportal/encryption-key";
 import {
   PresenceTracker,
   type PresenceFeedEntry,
@@ -22,7 +23,6 @@ const TRANSFER_PROGRESS_LIMIT = 100;
 
 export class EventManager {
   private messages: DevtoolsMessage[] = [];
-  private messageIndex = new Map<string, number>();
   private connection: any = null;
   private connectionState: ConnectionStateInfo | null = {
     type: "disconnected",
@@ -30,27 +30,21 @@ export class EventManager {
     availableTransports: [],
     timestamp: Date.now(),
   };
-  private statistics: Statistics = {
-    totalMessages: 0,
-    messagesByType: {},
-    sentCount: 0,
-    receivedCount: 0,
-    connectionState: null,
-    documentCount: 0,
-    messageRate: 0,
-  };
 
-  private tracker = new DocumentTracker();
+  private tracker = new DocumentTracker(() => {
+    this.generation++;
+    this.emitChange();
+  });
   private presence = new PresenceTracker();
+  private awareness = new AwarenessTracker();
+  private pendingAwareness?: Promise<void>;
+  private awarenessQueue = new Map<string, DevtoolsMessage>();
   private messageRateTimestamps: number[] = [];
-  private ackMessages = new Map<
-    string,
-    {
-      ackMessageId: string;
-      ackMessage: Message | RawReceivedMessage;
-      timestamp: number;
-    }
-  >();
+  private rateStart = 0;
+  private messageGeneration = 0;
+  private transferGeneration = 0;
+  private sequence = 0;
+  private fanout = new WeakMap<object, DevtoolsMessage[]>();
 
   private unsubscribers: Array<() => void> = [];
   private listeners = new Set<() => void>();
@@ -173,291 +167,193 @@ export class EventManager {
     });
   }
 
-  private rebuildIndex() {
-    this.messageIndex.clear();
-    for (let i = 0; i < this.messages.length; i++) {
-      const id = this.messages[i].message.id || this.messages[i].id;
-      this.messageIndex.set(id, i);
+  private trimMessages() {
+    const excess = this.messages.length - this.settingsManager.getSettings().messageLimit;
+    if (excess <= 0) return false;
+    const removed = this.messages.splice(0, excess);
+    if (this.awarenessQueue.size) for (const msg of removed) this.awarenessQueue.delete(msg.id);
+    return true;
+  }
+
+  // Keep the exact sliding window even when the capture limit is smaller.
+  // Each timestamp is visited once on expiry, not once per subsequent packet.
+  private expireRate(now: number) {
+    const timestamps = this.messageRateTimestamps;
+    while (this.rateStart < timestamps.length && timestamps[this.rateStart] <= now - 10000)
+      this.rateStart++;
+    if (this.rateStart >= 256 && this.rateStart * 2 >= timestamps.length) {
+      timestamps.splice(0, this.rateStart);
+      this.rateStart = 0;
     }
   }
 
-  private addMessageToStats(msg: DevtoolsMessage) {
-    const type = msg.message.type === "doc" ? msg.message.payload.type : msg.message.type;
-    this.statistics.messagesByType[type] = (this.statistics.messagesByType[type] || 0) + 1;
-    if (msg.direction === "sent") this.statistics.sentCount++;
-    else this.statistics.receivedCount++;
-    this.statistics.totalMessages = this.messages.length;
+  private messagesChanged() {
+    this.messageGeneration++;
+    this.generation++;
+    this.emitChange();
   }
 
-  private removeMessageFromStats(msg: DevtoolsMessage) {
-    const type = msg.message.type === "doc" ? msg.message.payload.type : msg.message.type;
-    if (this.statistics.messagesByType[type]) {
-      this.statistics.messagesByType[type]--;
-      if (this.statistics.messagesByType[type] <= 0) {
-        delete this.statistics.messagesByType[type];
+  private captureAwareness(entry: DevtoolsMessage) {
+    const { message, id } = entry;
+    if (message.type !== "awareness" || message.payload.type !== "awareness-update") return;
+    const { update } = message.payload;
+    const tracker = this.awareness;
+    const doc = entry.document ?? "";
+    if (!message.encrypted) {
+      try {
+        entry.awarenessChanges = tracker.record(doc, decodeAwareness(update));
+      } catch {
+        // Keep malformed packets available in Wire without changing the baseline.
+      }
+      return;
+    }
+
+    // Wait for synchronous fan-out to supply the owner. Eviction removes queued
+    // packets, so a slow decrypt can't pin an unbounded chain of old messages.
+    this.awarenessQueue.set(id, entry);
+    this.pendingAwareness ??= Promise.resolve().then(() => this.drainAwareness());
+  }
+
+  private async drainAwareness() {
+    for (const [id, entry] of this.awarenessQueue) {
+      this.awarenessQueue.delete(id);
+      const { message, provider, document } = entry;
+      if (message.type !== "awareness" || message.payload.type !== "awareness-update") continue;
+      try {
+        const key = provider.encryptionKey;
+        if (!key || provider.document !== document) continue;
+        const data = await decryptUpdate(key, message.payload.update);
+        const index = this.messages.findIndex((m) => m.id === id);
+        if (index < 0) continue;
+        const awarenessChanges = this.awareness.record(document, decodeAwareness(data));
+        this.messages[index] = { ...this.messages[index]!, awarenessChanges };
+        this.messagesChanged();
+      } catch {
+        // Undecryptable packets have no comparable state.
       }
     }
-    if (msg.direction === "sent") this.statistics.sentCount--;
-    else this.statistics.receivedCount--;
-    this.statistics.totalMessages = this.messages.length;
+    this.pendingAwareness = undefined;
   }
 
-  private refreshStatsMeta() {
-    const allDocs = this.tracker.getAllDocuments();
-    this.statistics.documentCount = allDocs.length;
-    this.statistics.connectionState = this.connectionState;
+  private capture(
+    { message, provider, connection }: Pick<DevtoolsMessage, "message" | "provider" | "connection">,
+    direction: DevtoolsMessage["direction"],
+  ) {
+    // Shared connections synchronously fan the same object out to each provider.
+    // Content hashes, in contrast, legitimately recur on retries and reconnects.
+    const docId = message.document || "unknown";
+    let seen = this.fanout.get(message);
+    if (!seen) {
+      seen = [];
+      this.fanout.set(message, seen);
+      queueMicrotask(() => this.fanout.delete(message));
+    }
+    const prior = seen.find((m) => m.direction === direction && m.connection === connection);
+    if (prior) {
+      if (provider.document === docId && prior.provider !== provider) {
+        const hadOwner = prior.provider.document === docId;
+        prior.provider = provider;
+        this.tracker.addDocument(docId, provider);
+        if (!hadOwner) this.tracker.recordMessage(docId, message, direction);
+      }
+      return;
+    }
+    this.attachConnection(connection);
 
-    const now = Date.now();
-    this.messageRateTimestamps = this.messageRateTimestamps.filter((ts) => now - ts < 10000);
-    this.statistics.messageRate = this.messageRateTimestamps.length / 10;
+    // Check connection state from the connection object if available
+    const connState = connection?.state;
+    if (connState?.type) {
+      const transport = connState.type === "connected" ? (connState.transport ?? null) : null;
+      if (
+        connState.type === "errored" ||
+        connState.type !== this.connectionState?.type ||
+        transport !== this.connectionState?.transport
+      ) {
+        this.applyConnectionState({
+          type: connState.type,
+          hosting: connection.hosting,
+          transport,
+          availableTransports: connection.availableTransports ?? [],
+          error:
+            connState.type === "errored"
+              ? connState.error?.message || String(connState.error)
+              : undefined,
+          timestamp: Date.now(),
+        });
+      }
+    }
+
+    if (message.type === "ack" && message.payload.type === "ack") {
+      const { messageId } = message.payload;
+      const index = this.messages.findLastIndex(
+        (m) =>
+          m.connection === connection && m.direction !== direction && m.message.id === messageId,
+      );
+      if (index < 0) return;
+      const original = this.messages[index];
+      if (original.ackedBy) return;
+      this.messages[index] = {
+        ...original,
+        ackedBy: { ackMessageId: message.id, ackMessage: message, timestamp: Date.now() },
+      };
+      this.messagesChanged();
+      return;
+    }
+    // A surviving sibling can still receive late traffic for a closed document.
+    // Keep the wire entry, but only the owner can put it on the open roster.
+    if (message.document && provider.document === docId) {
+      this.tracker.addDocument(docId, provider);
+      this.tracker.recordMessage(docId, message, direction);
+    }
+    if (direction === "received" && this.presence.recordMessage(message))
+      this.presencePeersCache = null;
+    const messageId = `${direction}:${message.id}`;
+    const devtoolsMessage: DevtoolsMessage = {
+      id: `${messageId}:${++this.sequence}`,
+      message,
+      direction,
+      timestamp: Date.now(),
+      document: docId,
+      provider,
+      connection,
+    };
+    this.captureAwareness(devtoolsMessage);
+    this.messages.push(devtoolsMessage);
+    seen.push(devtoolsMessage);
+    this.trimMessages();
+    this.expireRate(devtoolsMessage.timestamp);
+    this.messageRateTimestamps.push(devtoolsMessage.timestamp);
+    this.messagesChanged();
   }
 
   private setupEventListeners() {
-    // Listen to received messages
-    const unsubReceived = teleportalEventClient.on(
-      "teleportal-provider:received-message",
-      (event) => {
-        const { message, provider, connection } = event.payload;
-
-        this.attachConnection(connection);
-
-        // Check connection state from the connection object if available
-        if (connection && typeof connection.state === "object" && connection.state) {
-          const connState = connection.state;
-          if (connState.type) {
-            this.applyConnectionState({
-              type: connState.type,
-              hosting: connection.hosting,
-              transport: connState.type === "connected" ? (connState.transport ?? null) : null,
-              availableTransports: connection.availableTransports ?? [],
-              error:
-                connState.type === "errored"
-                  ? connState.error?.message || String(connState.error)
-                  : undefined,
-              timestamp: Date.now(),
-            });
-          }
-        }
-
-        // Handle ACK messages separately - don't add to list, but track them
-        if (message.type === "ack" && message.payload?.type === "ack") {
-          const ackedMessageId = message.payload.messageId;
-          if (ackedMessageId) {
-            const ackMessageId = message.id;
-
-            // Store ACK info
-            this.ackMessages.set(ackedMessageId, {
-              ackMessageId,
-              ackMessage: message,
-              timestamp: Date.now(),
-            });
-
-            // Update the corresponding message to mark it as ACKed
-            const msgIndex = this.messageIndex.get(ackedMessageId);
-            if (msgIndex !== undefined) {
-              this.messages[msgIndex] = {
-                ...this.messages[msgIndex],
-                ackedBy: {
-                  ackMessageId,
-                  ackMessage: message,
-                  timestamp: Date.now(),
-                },
-              };
-              this.generation++;
-              this.refreshStatsMeta();
-              this.emitChange();
-            }
-          }
-
-          this.messageRateTimestamps.push(Date.now());
-          return;
-        }
-
-        const docId = message.document || "unknown";
-        this.tracker.addDocument(docId, provider, docId);
-
-        const messageId = message.id;
-
-        // O(1) duplicate check
-        if (this.messageIndex.has(messageId)) {
-          this.messageRateTimestamps.push(Date.now());
-          return;
-        }
-
-        this.tracker.recordMessage(docId, message, "received");
-        this.presence.recordMessage(message);
-
-        const devtoolsMessage: DevtoolsMessage = {
-          id: messageId,
-          message,
-          direction: "received",
-          timestamp: Date.now(),
-          document: docId,
-          provider,
-          connection,
-        };
-
-        this.messages.push(devtoolsMessage);
-        this.messageIndex.set(messageId, this.messages.length - 1);
-
-        // Enforce message limit
-        const limit = this.settingsManager.getSettings().messageLimit;
-        if (this.messages.length > limit) {
-          const removed = this.messages.splice(0, this.messages.length - limit);
-          for (const msg of removed) {
-            this.removeMessageFromStats(msg);
-          }
-          this.rebuildIndex();
-        }
-
-        this.addMessageToStats(devtoolsMessage);
-        this.messageRateTimestamps.push(Date.now());
-        this.generation++;
-        this.refreshStatsMeta();
-        this.emitChange();
-      },
+    this.unsubscribers.push(
+      teleportalEventClient.on("teleportal-provider:received-message", (event) =>
+        this.capture(event.payload, "received"),
+      ),
+      teleportalEventClient.on("teleportal-provider:sent-message", (event) =>
+        this.capture(event.payload, "sent"),
+      ),
     );
-    this.unsubscribers.push(unsubReceived);
 
-    // Listen to sent messages
-    const unsubSent = teleportalEventClient.on("teleportal-provider:sent-message", (event) => {
-      const { message, provider, connection } = event.payload;
-
-      this.attachConnection(connection);
-
-      // Check connection state from the connection object if available
-      if (connection && typeof connection.state === "object" && connection.state) {
-        const connState = connection.state;
-        if (connState.type) {
-          this.applyConnectionState({
-            type: connState.type,
-            hosting: connection.hosting,
-            transport: connState.type === "connected" ? (connState.transport ?? null) : null,
-            availableTransports: connection.availableTransports ?? [],
-            error:
-              connState.type === "errored"
-                ? connState.error?.message || String(connState.error)
-                : undefined,
-            timestamp: Date.now(),
-          });
-        }
-      }
-
-      // Handle ACK messages separately - don't add to list, but track them
-      if (message.type === "ack" && message.payload?.type === "ack") {
-        const ackedMessageId = message.payload.messageId;
-        if (ackedMessageId) {
-          const ackMessageId = message.id;
-
-          // Store ACK info
-          this.ackMessages.set(ackedMessageId, {
-            ackMessageId,
-            ackMessage: message,
-            timestamp: Date.now(),
-          });
-
-          // Update the corresponding message to mark it as ACKed
-          const msgIndex = this.messageIndex.get(ackedMessageId);
-          if (msgIndex !== undefined) {
-            this.messages[msgIndex] = {
-              ...this.messages[msgIndex],
-              ackedBy: {
-                ackMessageId,
-                ackMessage: message,
-                timestamp: Date.now(),
-              },
-            };
-            this.generation++;
-            this.refreshStatsMeta();
-            this.emitChange();
-          }
-        }
-
-        this.messageRateTimestamps.push(Date.now());
-        return;
-      }
-
-      const docId = message.document || "unknown";
-      this.tracker.addDocument(docId, provider, docId);
-
-      const messageId = message.id;
-
-      // O(1) duplicate check
-      if (this.messageIndex.has(messageId)) {
-        this.messageRateTimestamps.push(Date.now());
-        return;
-      }
-
-      this.tracker.recordMessage(docId, message, "sent");
-
-      const devtoolsMessage: DevtoolsMessage = {
-        id: messageId,
-        message,
-        direction: "sent",
-        timestamp: Date.now(),
-        document: docId,
-        provider,
-        connection,
-      };
-
-      this.messages.push(devtoolsMessage);
-      this.messageIndex.set(messageId, this.messages.length - 1);
-      const limit = this.settingsManager.getSettings().messageLimit;
-      if (this.messages.length > limit) {
-        const removed = this.messages.splice(0, this.messages.length - limit);
-        for (const msg of removed) {
-          this.removeMessageFromStats(msg);
-        }
-        this.rebuildIndex();
-      }
-
-      this.addMessageToStats(devtoolsMessage);
-      this.messageRateTimestamps.push(Date.now());
-      this.generation++;
-      this.refreshStatsMeta();
-      this.emitChange();
-    });
-    this.unsubscribers.push(unsubSent);
-
-    // Listen to subdoc load (may not be emitted to teleportalEventClient, but try anyway)
-    try {
-      const unsubLoadSubdoc = teleportalEventClient.on(
-        "teleportal-provider:load-subdoc",
-        (event: any) => {
-          // `document` is the PARENT provider's document; the subdoc's own
-          // provider carries the namespaced id ("parent/guid").
-          const { document, provider, subdoc } = event.payload;
-          this.tracker.addDocument(document, provider, document);
-          this.tracker.addDocument(provider?.document ?? document, provider, subdoc?.guid, {
-            parentId: document,
-            isSubdoc: true,
-          });
-          this.refreshStatsMeta();
-          this.generation++;
-          this.emitChange();
-        },
-      );
-      this.unsubscribers.push(unsubLoadSubdoc);
-    } catch {
-      // Event might not be available
-    }
-
-    // Listen to subdoc unload (may not be emitted to teleportalEventClient, but try anyway)
-    try {
-      const unsubUnloadSubdoc = teleportalEventClient.on(
-        "teleportal-provider:unload-subdoc",
-        (event: any) => {
-          const { document, provider } = event.payload;
-          this.tracker.removeDocument(provider?.document ?? document);
-          this.refreshStatsMeta();
-          this.generation++;
-          this.emitChange();
-        },
-      );
-      this.unsubscribers.push(unsubUnloadSubdoc);
-    } catch {
-      // Event might not be available
-    }
+    this.unsubscribers.push(
+      teleportalEventClient.on("teleportal-provider:load-subdoc", ({ payload }) => {
+        const { document, parentProvider, provider, subdoc } = payload;
+        this.tracker.addDocument(document, parentProvider);
+        this.tracker.addDocument(provider.document, provider, subdoc.guid, {
+          parentId: document,
+          isSubdoc: true,
+        });
+        this.generation++;
+        this.emitChange();
+      }),
+      teleportalEventClient.on("teleportal-provider:destroy", ({ payload: { provider } }) => {
+        if (this.tracker.getDocument(provider.document)?.provider !== provider) return;
+        this.tracker.removeDocument(provider.document);
+        this.generation++;
+        this.emitChange();
+      }),
+    );
 
     // Listen to connection events
     const unsubConnected = teleportalEventClient.on("teleportal-provider:connected", (event) => {
@@ -471,7 +367,6 @@ export class EventManager {
         availableTransports: connection?.availableTransports ?? [],
         timestamp: Date.now(),
       });
-      this.refreshStatsMeta();
       this.emitChange();
     });
     this.unsubscribers.push(unsubConnected);
@@ -489,9 +384,8 @@ export class EventManager {
         // Every document re-syncs on the next connection.
         this.tracker.resetSyncState();
         // Peers re-join on the next connection.
-        this.presence.clearPeers();
+        if (this.presence.clearPeers()) this.presencePeersCache = null;
         this.generation++;
-        this.refreshStatsMeta();
         this.emitChange();
       },
     );
@@ -508,7 +402,6 @@ export class EventManager {
         error: state.type === "errored" ? state.error?.message || String(state.error) : undefined,
         timestamp: Date.now(),
       });
-      this.refreshStatsMeta();
       this.emitChange();
     });
     this.unsubscribers.push(unsubUpdate);
@@ -517,6 +410,7 @@ export class EventManager {
     this.unsubscribers.push(
       onFileTransferProgress((progress) => {
         // Delete-then-set keeps insertion order = recency for eviction.
+        this.transferGeneration++;
         this.transferProgress.delete(progress.fileId);
         this.transferProgress.set(progress.fileId, progress);
         if (this.transferProgress.size > TRANSFER_PROGRESS_LIMIT) {
@@ -534,18 +428,7 @@ export class EventManager {
     // closure and keeps mutating its orphaned state on every settings change.
     this.unsubscribers.push(
       this.settingsManager.subscribe(() => {
-        const limit = this.settingsManager.getSettings().messageLimit;
-        if (this.messages.length > limit) {
-          const removed = this.messages.splice(0, this.messages.length - limit);
-          for (const msg of removed) {
-            this.removeMessageFromStats(msg);
-          }
-          this.rebuildIndex();
-          this.statistics.totalMessages = this.messages.length;
-          this.generation++;
-          this.refreshStatsMeta();
-          this.emitChange();
-        }
+        if (this.trimMessages()) this.messagesChanged();
       }),
     );
   }
@@ -558,7 +441,7 @@ export class EventManager {
   }
 
   private emitChange() {
-    if (this.pendingNotify) return;
+    if (!this.listeners.size || this.pendingNotify) return;
     this.pendingNotify = true;
     queueMicrotask(() => {
       this.pendingNotify = false;
@@ -568,6 +451,13 @@ export class EventManager {
 
   getMessages(): DevtoolsMessage[] {
     return this.messages;
+  }
+
+  getMessageGeneration() {
+    return this.messageGeneration;
+  }
+  getTransferGeneration() {
+    return this.transferGeneration;
   }
 
   getGeneration(): number {
@@ -595,13 +485,12 @@ export class EventManager {
     return this.lastConnectedAt;
   }
 
+  getPresenceCount() {
+    return this.presence.size;
+  }
+
   getPresencePeers(): PresencePeer[] {
-    if (this.presencePeersCache && this.presenceCacheGeneration === this.generation) {
-      return this.presencePeersCache;
-    }
-    this.presencePeersCache = this.presence.getPeers();
-    this.presenceCacheGeneration = this.generation;
-    return this.presencePeersCache;
+    return (this.presencePeersCache ??= this.presence.getPeers());
   }
 
   getPresenceFeed(): PresenceFeedEntry[] {
@@ -609,22 +498,29 @@ export class EventManager {
   }
 
   private presencePeersCache: PresencePeer[] | null = null;
-  private presenceCacheGeneration = -1;
-
-  private documentsCache: DocumentState[] | null = null;
-  private documentsCacheGeneration = -1;
 
   getDocuments(): DocumentState[] {
-    if (this.documentsCache && this.documentsCacheGeneration === this.generation) {
-      return this.documentsCache;
-    }
-    this.documentsCache = this.tracker.getAllDocuments();
-    this.documentsCacheGeneration = this.generation;
-    return this.documentsCache;
+    return this.tracker.getAllDocuments();
   }
 
   getStatistics(): Statistics {
-    return this.statistics;
+    this.expireRate(Date.now());
+    const messagesByType: Record<string, number> = {};
+    let sentCount = 0;
+    for (const { message, direction } of this.messages) {
+      const type = message.type === "doc" ? message.payload.type : message.type;
+      messagesByType[type] = (messagesByType[type] ?? 0) + 1;
+      if (direction === "sent") sentCount++;
+    }
+    return {
+      totalMessages: this.messages.length,
+      messagesByType,
+      sentCount,
+      receivedCount: this.messages.length - sentCount,
+      messageRate: (this.messageRateTimestamps.length - this.rateStart) / 10,
+      documentCount: this.getDocuments().length,
+      connectionState: this.connectionState,
+    };
   }
 
   async switchTransport(name: string): Promise<void> {
@@ -634,28 +530,25 @@ export class EventManager {
   }
 
   clearMessages() {
+    this.awareness = new AwarenessTracker();
+    this.awarenessQueue.clear();
     this.messages = [];
-    this.messageIndex.clear();
-    this.ackMessages.clear();
+    this.fanout = new WeakMap();
+
+    this.rateStart = 0;
     this.messageRateTimestamps = [];
-    this.statistics = {
-      totalMessages: 0,
-      messagesByType: {},
-      sentCount: 0,
-      receivedCount: 0,
-      connectionState: this.connectionState,
-      documentCount: this.statistics.documentCount,
-      messageRate: 0,
-    };
-    this.generation++;
-    this.emitChange();
+    this.messagesChanged();
   }
 
   destroy() {
+    this.awarenessQueue.clear();
+    this.messages = [];
+    this.awareness = new AwarenessTracker();
     this.unsubscribers.forEach((unsub) => unsub());
     this.unsubscribers = [];
     this.diagnosticUnsubscribe?.();
     this.diagnosticUnsubscribe = null;
+    this.tracker.clear();
     this.listeners.clear();
   }
 }

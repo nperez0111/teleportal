@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { AckMessage, DocMessage } from "teleportal";
+import { AckMessage, DocMessage, RpcMessage } from "teleportal";
 import type { StateVector } from "teleportal/protocol";
 import { FilterManager } from "./filter-manager";
 import { SettingsManager } from "./settings-manager";
@@ -7,7 +7,7 @@ import type { DevtoolsMessage } from "./types";
 
 let seq = 0;
 function wrap(
-  message: DocMessage<any> | AckMessage<any>,
+  message: DevtoolsMessage["message"],
   overrides: Partial<DevtoolsMessage> = {},
 ): DevtoolsMessage {
   return {
@@ -35,6 +35,52 @@ function ack(id: string): AckMessage<any> {
 }
 
 describe("FilterManager", () => {
+  it("searches RPC text but not indexed bytes from payloads or wire data", () => {
+    const fm = new FilterManager(new SettingsManager());
+    const bytes = new Uint8Array([211, 205, 199]);
+    const rpc = new RpcMessage(
+      "notes",
+      {
+        type: "success",
+        payload: { title: "Lemon tart", bytes },
+      },
+      "publish",
+      "request",
+      undefined,
+      {},
+      false,
+      bytes as any,
+    );
+    const messages = [wrap(rpc)];
+    fm.updateFilters({ searchText: '"0":211' });
+    expect(fm.getFilteredMessages(messages, 1)).toEqual([]);
+    fm.updateFilters({ searchText: "LEMON" });
+    expect(fm.getFilteredMessages(messages, 1)).toEqual(messages);
+  });
+  it("reuses scoped results across unrelated traffic but refreshes replacements and eviction", () => {
+    const fm = new FilterManager(new SettingsManager());
+    fm.scopeDocument("notes");
+    const msg = wrap(done("notes"));
+    const first = fm.getFilteredMessages([msg], 1);
+    expect(fm.getFilteredMessages([msg, wrap(done("other"))], 2)).toBe(first);
+    const replacement = { ...msg, timestamp: msg.timestamp + 1 };
+    expect(fm.getFilteredMessages([replacement], 3)[0]).toBe(replacement);
+    expect(fm.getFilteredMessages([wrap(done("other"))], 4)).toEqual([]);
+    expect(first).toEqual([msg]);
+  });
+  it("can inspect a document without overwriting saved filters", () => {
+    const settings = new SettingsManager();
+    const filters = new FilterManager(settings);
+    filters.updateFilters({ direction: "sent", searchText: "other" });
+    const saved = filters.getFilters();
+    const messages = [wrap(done("notes")), wrap(done("other"), { direction: "sent" })];
+    filters.scopeDocument("notes");
+    expect(filters.getFilteredMessages(messages, 1)).toEqual([messages[0]]);
+    filters.updateFilters({ direction: "received" });
+    expect(settings.getSettings().filters).toEqual(saved);
+    filters.clearFilters();
+    expect(filters.getFilteredMessages(messages, 1)).toEqual([messages[1]]);
+  });
   it("always excludes ack messages from the filtered list", () => {
     const fm = new FilterManager(new SettingsManager());
     const msgs = [wrap(step1("doc-1")), wrap(ack("x"))];

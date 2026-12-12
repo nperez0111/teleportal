@@ -1,8 +1,14 @@
 import type { RpcGroup } from "../utils/rpc-tracker";
 import { formatBytes, formatDuration, formatTimestamp } from "../utils/message-utils";
-import { cloneSvg, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_BOLT } from "../utils/svg-cache";
+import { cloneSvg, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT } from "../utils/svg-cache";
+import { button, node } from "./ui";
+import { directionCell } from "./message-item";
 
-function createStatusPill(group: RpcGroup): HTMLElement {
+export function groupBytes(group: RpcGroup) {
+  return group.members.reduce((n, m) => n + m.message.encoded.byteLength, 0);
+}
+
+export function createStatusPill(group: RpcGroup): HTMLElement {
   const pill = document.createElement("span");
   const transfer = group.transfer;
 
@@ -26,9 +32,7 @@ function createStatusPill(group: RpcGroup): HTMLElement {
       pill.textContent =
         group.latencyMs !== undefined && !transfer
           ? `✓ ${formatDuration(group.latencyMs)}`
-          : group.durationMs !== undefined
-            ? `✓ ${formatDuration(group.durationMs)}`
-            : "✓ done";
+          : "✓ done";
       break;
     }
     case "error": {
@@ -41,7 +45,7 @@ function createStatusPill(group: RpcGroup): HTMLElement {
   return pill;
 }
 
-function createTransferProgress(group: RpcGroup): HTMLElement | null {
+export function createTransferProgress(group: RpcGroup): HTMLElement | null {
   const transfer = group.transfer;
   if (!transfer || transfer.totalChunks === undefined) return null;
 
@@ -86,11 +90,13 @@ export function createRpcGroupItem(
   item.addEventListener("click", onClick);
 
   const container = document.createElement("div");
-  container.className = "devtools-message-row";
+  container.className = "tp-event-title";
 
   // Expand/collapse chevron
-  const memberCount = (group.request ? 1 : 0) + group.parts.length + (group.response ? 1 : 0);
+  const memberCount = group.members.length;
   const chevron = document.createElement("button");
+  chevron.type = "button";
+  chevron.setAttribute("aria-expanded", String(isExpanded));
   chevron.className = "devtools-group-chevron";
   chevron.title = isExpanded ? "Collapse call" : `Expand call (${memberCount} messages)`;
   chevron.append(cloneSvg(isExpanded ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT));
@@ -100,16 +106,10 @@ export function createRpcGroupItem(
   });
   container.append(chevron);
 
-  // Method badge (bolt marks it as an RPC call)
-  const badge = document.createElement("div");
-  badge.className = "devtools-type-badge devtools-rpc-group-badge devtools-bg-indigo-600";
-  const bolt = document.createElement("span");
-  bolt.className = "devtools-rpc-bolt";
-  bolt.append(cloneSvg(ICON_BOLT));
-  badge.append(bolt, group.method);
+  const badge = button(group.method, () => onClick(), "tp-name tp-method");
+  badge.addEventListener("click", (e) => e.stopPropagation());
+  badge.title = group.method;
   container.append(badge);
-
-  container.append(createStatusPill(group));
 
   const progress = createTransferProgress(group);
   if (progress) container.append(progress);
@@ -126,15 +126,21 @@ export function createRpcGroupItem(
   const docEl = document.createElement("div");
   docEl.className = "devtools-message-doc";
   if (group.document) docEl.textContent = group.document;
-  container.append(docEl);
 
   // Timestamp of the call start (or first visible member)
   const timestampEl = document.createElement("div");
   timestampEl.className = "devtools-message-time";
-  const anchor = group.request ?? group.parts[0] ?? group.response;
+  const anchor = group.members[0];
   if (anchor) timestampEl.textContent = formatTimestamp(anchor.timestamp);
-  container.append(timestampEl);
-
-  item.append(container);
+  const row = node("tp-event");
+  row.append(
+    timestampEl,
+    container,
+    anchor ? directionCell(anchor.direction) : node(""),
+    docEl,
+    node("devtools-message-size", formatBytes(groupBytes(group))),
+    createStatusPill(group),
+  );
+  item.append(row);
   return item;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { VersionedUpdate } from "teleportal";
+import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
 import * as Y from "yjs";
 import { decodeUpdateOps, formatUpdateOp } from "./update-decoder";
 
@@ -12,6 +13,19 @@ function v2(data: Uint8Array): VersionedUpdate {
 }
 
 describe("decodeUpdateOps", () => {
+  it("shows plaintext edits inside the YDoc transport envelope", () => {
+    const doc = new Y.Doc();
+    doc.getText("body").insert(0, "hello");
+    const payload = encodeContentEncryptedPayload({
+      structureUpdate: Y.encodeStateAsUpdateV2(doc),
+      encryptedSidecars: [],
+    });
+    expect(decodeUpdateOps(v2(payload)).ops[0]).toMatchObject({
+      parent: "body",
+      preview: '"hello"',
+    });
+    doc.destroy();
+  });
   it("decodes a text insert with content, id, and root parent", () => {
     const doc = new Y.Doc();
     const clientId = doc.clientID;
@@ -107,9 +121,10 @@ describe("formatUpdateOp", () => {
     const update = Y.encodeStateAsUpdate(doc);
 
     const lines = decodeUpdateOps(v1(update)).ops.map(formatUpdateOp);
-    expect(lines.some((l) => l.includes('insert "hi"') && l.includes("in body"))).toBe(true);
-    expect(lines.some((l) => l.includes('set title = "Draft"') && l.includes("in meta"))).toBe(
-      true,
+    expect(lines).toContain('+ Insert "hi" · body');
+    expect(lines).toContain('+ Set meta.title = "Draft"');
+    expect(formatUpdateOp({ kind: "delete", client: 1, clock: 0, length: 2 })).toBe(
+      "− Delete 2 items",
     );
   });
 });

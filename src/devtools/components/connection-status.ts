@@ -9,7 +9,6 @@ export class ConnectionStatus {
   private element: HTMLElement;
   private connectionState: ConnectionStateInfo | null = null;
   private onTransportSwitch: ((name: string) => void) | null;
-  private timestampInterval: ReturnType<typeof setInterval> | null = null;
 
   private statusDot!: HTMLElement;
   private statusText!: HTMLElement;
@@ -48,12 +47,6 @@ export class ConnectionStatus {
     this.timestampSpan.className =
       "devtools-text-gray-500 devtools-ml-1 devtools-font-mono devtools-text-xs";
     this.element.append(this.timestampSpan);
-
-    this.timestampInterval = setInterval(() => {
-      if (this.connectionState?.timestamp) {
-        this.timestampSpan.textContent = formatRelativeTime(this.connectionState.timestamp);
-      }
-    }, 1000);
   }
 
   update(connectionState: ConnectionStateInfo | null) {
@@ -138,20 +131,17 @@ export class ConnectionStatus {
       this.errorContainer.append(errorText);
     }
 
-    // Timestamp
-    this.timestampSpan.textContent = this.connectionState?.timestamp
+    this.tick();
+  }
+
+  tick() {
+    const text = this.connectionState?.timestamp
       ? formatRelativeTime(this.connectionState.timestamp)
       : "";
+    if (this.timestampSpan.textContent !== text) this.timestampSpan.textContent = text;
   }
 
   getElement(): HTMLElement {
     return this.element;
-  }
-
-  destroy() {
-    if (this.timestampInterval) {
-      clearInterval(this.timestampInterval);
-      this.timestampInterval = null;
-    }
   }
 }

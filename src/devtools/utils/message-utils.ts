@@ -1,4 +1,5 @@
-import { decoding } from "lib0";
+import { decodeAwareness } from "./awareness-tracker";
+import { plaintextUpdate } from "./update-decoder";
 import { toBase64 } from "teleportal/utils";
 import {
   DocMessage,
@@ -55,31 +56,6 @@ export function getMessageTypeLabel(message: MessageType): string {
     return `${message.rpcMethod}`;
   }
   return "unknown";
-}
-
-export function getMessageTypeColor(message: MessageType): string {
-  if (message.type === "rpc") {
-    const requestType = message.requestType;
-    if (requestType === "response") return "devtools-bg-indigo-500";
-    if (requestType === "stream") return "devtools-bg-indigo-400";
-    return "devtools-bg-indigo-600";
-  }
-
-  if (message.type === "ack") return "devtools-bg-gray-500";
-  if (message.type === "presence") return "devtools-bg-purple-500";
-
-  const type = getMessageTypeLabel(message);
-
-  if (type === "sync-step-1") return "devtools-bg-blue-500";
-  if (type === "sync-step-2") return "devtools-bg-blue-600";
-  if (type === "update") return "devtools-bg-green-500";
-  if (type === "sync-done") return "devtools-bg-green-600";
-  if (type === "auth-message") return "devtools-bg-red-500";
-
-  if (type === "awareness-update") return "devtools-bg-yellow-500";
-  if (type === "awareness-request") return "devtools-bg-yellow-600";
-
-  return "devtools-bg-gray-400";
 }
 
 function mapToJSON(map: Map<any, any>): Record<any, any> {
@@ -295,17 +271,7 @@ export async function formatMessagePayload(
             update = (await decryptUpdate(provider.encryptionKey, update)) as any;
           }
 
-          const decoder = decoding.createDecoder(update);
-          const len = decoding.readVarUint(decoder);
-          const clients = [];
-          for (let i = 0; i < len; i++) {
-            const clientID = decoding.readVarUint(decoder);
-            const clock = decoding.readVarUint(decoder);
-            const state = JSON.parse(decoding.readVarString(decoder));
-            clients.push({ clientID, clock, state });
-          }
-
-          return JSON.stringify(clients, null, 2);
+          return JSON.stringify(decodeAwareness(update), null, 2);
         }
         case "awareness-request": {
           return null;
@@ -327,7 +293,7 @@ export async function formatMessagePayload(
               provider,
             );
           }
-          const versionedUpdate = message.payload.update as VersionedUpdate;
+          const versionedUpdate = plaintextUpdate(message.payload.update as VersionedUpdate);
 
           const meta = parseUpdateMetaVersioned(versionedUpdate);
           const decodedUpdate = decodeUpdateVersioned(versionedUpdate);
@@ -398,7 +364,8 @@ export async function formatMessagePayload(
 }
 
 export function formatTimestamp(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString();
+  const date = new Date(timestamp);
+  return `${date.toTimeString().slice(0, 8)}.${String(date.getMilliseconds()).padStart(3, "0")}`;
 }
 
 export function formatLogEntry(msg: {

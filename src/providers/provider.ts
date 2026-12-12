@@ -53,7 +53,9 @@ export type DefaultTransportProperties = {
 };
 
 type TeleportalEventMap = {
+  "teleportal-provider:destroy": { provider: Provider<any, any> };
   "teleportal-provider:load-subdoc": {
+    parentProvider: Provider<any, any>;
     subdoc: Y.Doc;
     provider: Provider<any, any>;
     document: string;
@@ -632,6 +634,7 @@ export class Provider<
       const ctx = {
         subdoc: doc,
         provider,
+        parentProvider: this,
         document: this.document,
         parentDoc: this.doc,
       };
@@ -906,6 +909,8 @@ export class Provider<
 
     if (!this.#abortController.signal.aborted) {
       this.#abortController.abort();
+      // The document and shared connection can both outlive this provider.
+      teleportalEventClient.emit("teleportal-provider:destroy", { provider: this });
     }
 
     this.#clearSyncedPromise();

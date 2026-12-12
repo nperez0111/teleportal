@@ -1,5 +1,9 @@
 import type { VersionedUpdate } from "teleportal";
 import { decodeUpdateVersioned } from "teleportal/protocol";
+import {
+  decodeContentEncryptedPayload,
+  type EncryptedUpdatePayload,
+} from "teleportal/protocol/encryption";
 import * as Y from "yjs";
 
 /**
@@ -22,6 +26,7 @@ export type UpdateOp = {
   key?: string;
   /** The (client, clock) this item attaches after, when known. */
   origin?: { client: number; clock: number };
+  rightOrigin?: { client: number; clock: number };
   /** Human-readable rendering of the inserted content. */
   preview?: string;
 };
@@ -93,7 +98,7 @@ function describeContent(content: Y.Item["content"]): { contentType: string; pre
  * attaches directly to a named root; otherwise the origin id is reported.
  */
 export function decodeUpdateOps(update: VersionedUpdate): DecodedUpdateOps {
-  const { structs, ds } = decodeUpdateVersioned(update);
+  const { structs, ds } = decodeUpdateVersioned(plaintextUpdate(update));
 
   const ops: UpdateOp[] = [];
   let insertCount = 0;
@@ -118,6 +123,9 @@ export function decodeUpdateOps(update: VersionedUpdate): DecodedUpdateOps {
       }
       if (struct.origin) {
         op.origin = { client: struct.origin.client, clock: struct.origin.clock };
+      }
+      if (struct.rightOrigin) {
+        op.rightOrigin = { client: struct.rightOrigin.client, clock: struct.rightOrigin.clock };
       }
       ops.push(op);
       insertCount++;
@@ -157,37 +165,30 @@ export function decodeUpdateOps(update: VersionedUpdate): DecodedUpdateOps {
   return { ops, insertCount, insertedLength, deleteCount, deletedLength };
 }
 
-/** One-line rendering of an op, used by the inspector and copyable logs. */
+// The YDoc transport wraps even plaintext V2 updates in a v1 content
+// envelope. Native Yjs V2 updates start with a zero feature flag.
+export function plaintextUpdate(update: VersionedUpdate): VersionedUpdate {
+  if (update.version !== 2 || update.data[0] !== 1) return update;
+  const { structureUpdate } = decodeContentEncryptedPayload(update.data as EncryptedUpdatePayload);
+  return { version: 2, data: structureUpdate } as VersionedUpdate;
+}
+
 export function formatUpdateOp(op: UpdateOp): string {
-  const id = `(${op.client}, ${op.clock})`;
-  switch (op.kind) {
-    case "insert": {
-      const location = op.parent
-        ? `${op.parent}${op.key ? `.${op.key}` : ""}`
-        : op.origin
-          ? `after (${op.origin.client}, ${op.origin.clock})`
-          : op.key
-            ? `.${op.key}`
-            : "";
-      const what =
-        op.contentType === "text"
-          ? `insert ${op.preview}`
-          : op.contentType === "value"
-            ? `set ${op.key ? `${op.key} = ` : ""}${op.preview}`
-            : op.contentType === "format"
-              ? `format ${op.preview}`
-              : op.contentType === "type"
-                ? `create ${op.preview}${op.key ? ` as ${op.key}` : ""}`
-                : op.contentType === "deleted"
-                  ? `insert deleted range (${op.preview})`
-                  : `insert ${op.contentType} ${op.preview}`;
-      return `+ ${what} @ ${id}${location ? ` in ${location}` : ""}`;
-    }
-    case "delete":
-      return `− delete ${op.length} item${op.length === 1 ? "" : "s"} @ ${id}–${op.clock + op.length - 1}`;
-    case "gc":
-      return `· gc ${op.length} @ ${id}`;
-    case "skip":
-      return `· skip ${op.length} @ ${id}`;
+  const items = `${op.length} item${op.length === 1 ? "" : "s"}`;
+  if (op.kind === "delete") return `− Delete ${items}`;
+  if (op.kind === "gc") return `Garbage-collected range · ${items}`;
+  if (op.kind === "skip") return `Skip ${items}`;
+  const target = [op.parent, op.key].filter(Boolean).join(".");
+  const at = target ? ` · ${target}` : "";
+  switch (op.contentType) {
+    case "format":
+      return `Format ${op.preview}${at}`;
+    case "deleted":
+      return `Deleted content · ${items}${at}`;
+    case "type":
+      return `+ Create ${op.preview}${at}`;
+    case "value":
+      if (op.key) return `+ Set ${target} = ${op.preview}`;
   }
+  return `+ Insert ${op.preview}${at}`;
 }

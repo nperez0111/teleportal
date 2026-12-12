@@ -1,6 +1,9 @@
+import { icon } from "./ui";
+
 export type DevtoolsTab = {
   id: string;
   label: string;
+  icon?: Parameters<typeof icon>[0];
 };
 
 export class TabBar {
@@ -16,8 +19,16 @@ export class TabBar {
 
     for (const tab of tabs) {
       const button = document.createElement("button");
+      button.type = "button";
       button.className = "devtools-tab";
       button.textContent = tab.label;
+      if (tab.icon) {
+        const label = document.createElement("span");
+        label.textContent = tab.label;
+        button.replaceChildren(icon(tab.icon), label);
+        button.title = tab.label;
+        button.setAttribute("aria-label", tab.label);
+      }
       button.addEventListener("click", () => {
         if (this.activeId === tab.id) return;
         this.setActive(tab.id);
@@ -34,6 +45,7 @@ export class TabBar {
     this.activeId = id;
     for (const [tabId, button] of this.buttons) {
       button.classList.toggle("devtools-tab-active", tabId === id);
+      button.setAttribute("aria-current", String(tabId === id));
     }
   }
 

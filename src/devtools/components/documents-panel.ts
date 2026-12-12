@@ -1,179 +1,310 @@
-import type { DocumentState, DocumentSyncPhase } from "../types";
-import { formatBytes, formatRelativeTime } from "../utils/message-utils";
-import { cloneSvg, ICON_DOCUMENT, ICON_LOCK_CLOSED } from "../utils/svg-cache";
+import type { DocumentState, DevtoolsMessage } from "../types";
+import { formatBytes, formatDuration, formatTimestamp } from "../utils/message-utils";
+import { activityLabel } from "../utils/activity";
+import { button, icon, node } from "./ui";
+import { TabBar } from "./tab-bar";
+import { createAckBadge, directionCell } from "./message-item";
+import { XmlFragment, XmlText } from "yjs";
+import { XmlTree } from "./xml-tree";
+import { payloadValue } from "./payload-tree";
+import { documentFields } from "../utils/document-tracker";
 
-const PHASE_LABEL: Record<DocumentSyncPhase, string> = {
-  idle: "not synced",
-  "sync-step-1": "syncing",
-  "sync-step-2": "syncing",
-  synced: "synced",
-};
-
-function createSyncIndicator(phase: DocumentSyncPhase): HTMLElement {
-  const wrapper = document.createElement("span");
-  wrapper.className = `devtools-sync-indicator devtools-sync-${phase === "synced" ? "synced" : phase === "idle" ? "idle" : "syncing"}`;
-  wrapper.title =
-    phase === "synced"
-      ? "Sync handshake complete"
-      : phase === "idle"
-        ? "No sync activity on the current connection"
-        : `Sync in progress (${phase})`;
-
-  // Three-dot stepper: sync-step-1 → sync-step-2 → sync-done
-  const steps: DocumentSyncPhase[] = ["sync-step-1", "sync-step-2", "synced"];
-  const reached = phase === "idle" ? -1 : steps.indexOf(phase);
-  for (let i = 0; i < steps.length; i++) {
-    const dot = document.createElement("span");
-    dot.className = `devtools-sync-dot${i <= reached ? " devtools-sync-dot-done" : ""}`;
-    wrapper.append(dot);
-  }
-
-  const label = document.createElement("span");
-  label.className = "devtools-sync-label";
-  label.textContent = PHASE_LABEL[phase];
-  wrapper.append(label);
-
-  return wrapper;
+function phase(doc: DocumentState) {
+  if (doc.offlineChanges) return `${doc.offlineChanges} offline`;
+  if (doc.syncPhase === "synced") return "Synced";
+  return doc.syncPhase === "idle" ? "Idle" : "Syncing";
 }
 
-/**
- * Documents tab: tree of main documents and their subdocuments with live
- * sync state, traffic counters, and last activity.
- */
+function metric(label: string) {
+  const box = node("tp-metric");
+  box.append(node("tp-label", label), node("tp-value"));
+  return box;
+}
+
+function columns(...labels: string[]) {
+  const row = node("tp-line tp-label");
+  row.append(...labels.map((label) => node("", label)));
+  return row;
+}
+
 export class DocumentsPanel {
-  private element: HTMLElement;
-  private listContainer: HTMLElement;
-  private documents: DocumentState[] = [];
-  private onSelectDocument: (docId: string) => void;
-  private refreshInterval: ReturnType<typeof setInterval> | null = null;
+  readonly list = node("tp-doc-list");
+  private body = node("tp-body");
+  private heading = node("tp-title");
+  private tabs = new TabBar(
+    ["Overview", "Data", "History"].map((id) => ({ id, label: id })),
+    () => {
+      this.body.scrollTop = 0;
+      this.renderBody();
+    },
+  );
+  readonly element = node("tp-detail");
+  private selected?: DocumentState;
+  private messages: DevtoolsMessage[] = [];
+  private generation = -1;
+  private recentGeneration = -1;
+  private recentDocument?: DocumentState;
+  private recent: DevtoolsMessage[] = [];
+  private status = node("tp-sync");
+  private summary = node("tp-summary");
+  private metrics = ["Total messages", "Sent", "Received", "Last ACK", "Encryption"].map(metric);
+  private rows = node("tp-recent");
+  private rendered = new Map<object, HTMLElement>();
+  private rootState = new WeakMap<object, boolean>();
+  private xml = new XmlTree();
+  private fields: ReturnType<typeof documentFields> = [];
+  private lastChange?: DocumentState["changes"][number];
 
-  constructor(onSelectDocument: (docId: string) => void) {
-    this.onSelectDocument = onSelectDocument;
+  constructor(
+    private inspect: (id: string, message?: DevtoolsMessage) => void,
+    private open: () => void,
+  ) {
+    this.summary.append(...this.metrics);
+    const bar = node("tp-bar");
+    const picker = document.createElement("select");
+    picker.className = "tp-picker";
+    picker.setAttribute("aria-label", "Switch document");
+    picker.onchange = () => this.choose(picker.value);
+    this.picker = picker;
+    bar.append(
+      icon("Documents"),
+      this.heading,
+      picker,
+      this.tabs.getElement(),
+      button("View activity →", () => {
+        if (this.selected) this.inspect(this.selected.id);
+      }),
+    );
+    this.element.append(bar, this.body);
+  }
 
-    this.element = document.createElement("div");
-    this.element.className = "devtools-flex devtools-flex-col devtools-h-full devtools-bg-white";
+  private picker: HTMLSelectElement;
+  private selectedId?: string;
+  private listKey = "";
 
-    const header = document.createElement("div");
-    header.className = "devtools-list-header";
-    const title = document.createElement("h2");
-    title.className = "devtools-list-header-title";
-    title.textContent = "Documents";
-    header.append(title);
-    this.element.append(header);
+  private choose(id: string) {
+    this.selectedId = id;
+    this.body.scrollTop = 0;
+    this.open();
+  }
 
-    this.listContainer = document.createElement("div");
-    this.listContainer.className = "devtools-flex-1 devtools-overflow-y-auto";
-    this.element.append(this.listContainer);
+  updateList(docs: DocumentState[], active: boolean) {
+    if (!docs.some((d) => d.id === this.selectedId)) this.selectedId = docs[0]?.id;
+    const key = JSON.stringify([
+      active,
+      this.selectedId,
+      docs.map((d) => [d.id, d.name, d.parentId, phase(d)]),
+    ]);
+    if (key === this.listKey) return;
+    this.listKey = key;
+    this.list.replaceChildren(node("tp-label", "Open documents"));
+    this.picker.replaceChildren();
+    this.picker.hidden = docs.length < 2;
+    for (const doc of docs) {
+      this.picker.append(new Option(doc.name, doc.id, false, doc.id === this.selectedId));
+      const item = button(
+        "",
+        () => this.choose(doc.id),
+        `tp-doc ${active && doc.id === this.selectedId ? "tp-current" : ""}`,
+      );
+      item.title = `${doc.id} · ${phase(doc)}`;
+      const name = node("tp-name", `${doc.parentId ? "↳ " : ""}${doc.name}`);
+      const status = node(phase(doc) === "Synced" ? "tp-ok" : "tp-warn", "●");
+      status.setAttribute("aria-label", phase(doc));
+      item.append(icon("Documents"), name, status);
+      this.list.append(item);
+    }
+  }
 
-    // Keep relative timestamps fresh while the panel is visible.
-    this.refreshInterval = setInterval(() => {
-      if (this.element.isConnected && this.documents.length > 0) {
-        this.render();
+  update(docs: DocumentState[], messages: DevtoolsMessage[], generation: number) {
+    const prev = this.selected;
+    const doc = (this.selected = docs.find((d) => d.id === this.selectedId));
+    const title = doc?.name ?? "No documents";
+    if (this.heading.textContent !== title) this.heading.textContent = title;
+    if (this.heading.title !== (doc?.id ?? "")) this.heading.title = doc?.id ?? "";
+    this.messages = messages;
+    this.generation = generation;
+    const unchanged = prev === doc && !!doc && this.lastChange === doc.changes[0];
+    if (unchanged && this.tabs.getActive() === "History") return;
+    this.renderBody(unchanged);
+  }
+
+  // Remove stale nodes first so prepends never move surviving rows.
+  private reconcile<T extends object>(items: T[], render: (item: T) => HTMLElement, empty: string) {
+    const next = new Map<object, HTMLElement>();
+    for (const item of items) next.set(item, this.rendered.get(item) ?? render(item));
+    for (const [item, row] of this.rendered) if (!next.has(item)) row.remove();
+    if (!next.size) {
+      if (!this.rows.firstChild) this.rows.append(node("tp-empty", empty));
+    } else {
+      if (!this.rendered.size) this.rows.replaceChildren();
+      let ref = this.rows.firstChild;
+      for (const row of next.values()) {
+        if (row !== ref) this.rows.insertBefore(row, ref);
+        else ref = row.nextSibling;
       }
-    }, 1000);
-
-    this.render();
+    }
+    this.rendered = next;
   }
 
-  update(documents: DocumentState[]) {
-    this.documents = documents;
-    this.render();
-  }
-
-  private render() {
-    this.listContainer.innerHTML = "";
-
-    if (this.documents.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "devtools-p-4 devtools-text-center devtools-text-xs devtools-text-gray-500";
-      empty.textContent = "No documents yet";
-      this.listContainer.append(empty);
+  private renderedTab?: string;
+  private renderBody(unchanged = false) {
+    const doc = this.selected;
+    const tab = this.tabs.getActive();
+    const fields = doc && tab === "Data" ? documentFields(doc) : undefined;
+    // Providers and placeholders can change without a Y.Doc transaction.
+    if (
+      unchanged &&
+      fields &&
+      fields.length === this.fields.length &&
+      fields.every(([, type], i) => type === this.fields[i][1])
+    )
+      return;
+    this.fields = fields ?? [];
+    const reuse = doc && this.renderedTab === tab && !fields;
+    if (!reuse) {
+      this.body.replaceChildren();
+      this.rows.replaceChildren();
+      this.rendered.clear();
+      this.recentDocument = undefined;
+      this.recent = [];
+    }
+    this.renderedTab = doc ? tab : undefined;
+    if (!doc) {
+      this.body.append(
+        node(
+          "tp-empty",
+          "Waiting for a provider. Open a shared document to inspect its state and traffic.",
+        ),
+      );
       return;
     }
-
-    const byParent = new Map<string | undefined, DocumentState[]>();
-    const ids = new Set(this.documents.map((d) => d.id));
-    for (const doc of this.documents) {
-      // Docs whose parent isn't tracked render at the root.
-      const parent = doc.parentId && ids.has(doc.parentId) ? doc.parentId : undefined;
-      const list = byParent.get(parent) ?? [];
-      list.push(doc);
-      byParent.set(parent, list);
+    this.lastChange = doc.changes[0];
+    if (fields) {
+      this.renderData(doc);
+      return;
     }
-
-    const appendLevel = (parent: string | undefined, depth: number) => {
-      const docs = byParent.get(parent);
-      if (!docs) return;
-      for (const doc of docs) {
-        this.listContainer.append(this.renderRow(doc, depth));
-        appendLevel(doc.id, depth + 1);
-      }
-    };
-    appendLevel(undefined, 0);
+    if (tab === "History") {
+      if (!reuse)
+        this.body.append(columns("Time ↓", "Changed fields", "Origin", "Size (V2)"), this.rows);
+      this.reconcile(
+        doc.changes,
+        (change) => {
+          const row = node("tp-line");
+          row.append(
+            node("tp-time", formatTimestamp(change.timestamp)),
+            node("tp-name", change.roots.join(", ") || "Document update"),
+            node(change.local ? "tp-blue" : "tp-ok", change.local ? "Local" : "Remote"),
+            node("tp-time", formatBytes(change.bytes)),
+          );
+          return row;
+        },
+        "Edit this document to see which shared fields changed, even while offline.",
+      );
+      return;
+    }
+    if (!reuse)
+      this.body.append(
+        this.status,
+        this.summary,
+        columns("Time ↓", "Recent activity", "Direction", "Size", "ACK"),
+        this.rows,
+      );
+    const synced = phase(doc) === "Synced";
+    const detail = doc.offlineChanges
+      ? `Local edits observed while disconnected · waiting for sync`
+      : synced
+        ? `Handshake completed at ${formatTimestamp(doc.lastSynced!)}${doc.handshakeMs !== undefined ? ` in ${formatDuration(doc.handshakeMs)}` : ""}`
+        : doc.syncPhase === "idle"
+          ? "Waiting for a sync handshake"
+          : `Last observed: ${doc.syncPhase}`;
+    const label = `●  ${phase(doc)}`;
+    if (this.status.textContent !== label + detail)
+      this.status.replaceChildren(
+        node(synced ? "tp-ok tp-tag" : "tp-warn tp-tag", label),
+        node("tp-sub", detail),
+      );
+    const changed = this.recentDocument !== doc || this.recentGeneration !== this.generation;
+    if (changed) {
+      this.recentDocument = doc;
+      this.recentGeneration = this.generation;
+      this.recent = this.messages.filter((m) => m.document === doc.id).reverse();
+    }
+    const last = this.recent.find((m) => m.direction === "sent" && m.ackedBy);
+    [
+      String(doc.messageCount),
+      formatBytes(doc.bytesSent),
+      formatBytes(doc.bytesReceived),
+      last ? formatDuration(last.ackedBy!.timestamp - last.timestamp) : "—",
+      doc.encrypted || doc.provider?.encryptionKey ? "Enabled" : "Not observed",
+    ].forEach((value, i) => {
+      const box = this.metrics[i];
+      if (box.title !== value) box.lastChild!.textContent = box.title = value;
+    });
+    if (!changed) return;
+    this.reconcile(
+      this.recent,
+      (m) => {
+        const row = button("", () => this.inspect(doc.id, m), "tp-line");
+        row.append(
+          node("tp-time", formatTimestamp(m.timestamp)),
+          node("tp-name", activityLabel(m)),
+          directionCell(m.direction),
+          node("tp-time", formatBytes(m.message.encoded.byteLength)),
+          createAckBadge(m) ?? node("tp-sub", "—"),
+        );
+        return row;
+      },
+      "No messages in the current capture.",
+    );
   }
 
-  private renderRow(doc: DocumentState, depth: number): HTMLElement {
-    const item = document.createElement("div");
-    item.className =
-      "devtools-px-2 devtools-py-1.5 devtools-border-b devtools-border-gray-200 devtools-cursor-pointer devtools-hover:bg-gray-50 devtools-transition-colors devtools-text-xs";
-    item.title = "Click to filter the Messages tab to this document";
-    item.addEventListener("click", () => this.onSelectDocument(doc.id));
-
-    const row = document.createElement("div");
-    row.className = "devtools-message-row";
-    if (depth > 0) {
-      row.style.paddingLeft = `${depth * 18}px`;
+  private renderData(doc: DocumentState) {
+    if (!this.fields.length) {
+      this.body.append(node("tp-empty", "No shared types available on this client."));
+      return;
     }
-
-    const icon = document.createElement("span");
-    icon.className = "devtools-doc-icon";
-    icon.append(cloneSvg(ICON_DOCUMENT));
-    row.append(icon);
-
-    const name = document.createElement("span");
-    name.className = "devtools-message-doc devtools-doc-name";
-    name.textContent = doc.name;
-    name.title = doc.id;
-    row.append(name);
-
-    row.append(createSyncIndicator(doc.syncPhase));
-
-    if (doc.encrypted) {
-      const lock = document.createElement("span");
-      lock.className = "devtools-doc-lock";
-      lock.title = "End-to-end encrypted";
-      lock.append(cloneSvg(ICON_LOCK_CLOSED));
-      row.append(lock);
-    }
-
-    const traffic = document.createElement("span");
-    traffic.className = "devtools-doc-meta";
-    traffic.textContent = `${doc.messageCount} msg${doc.messageCount === 1 ? "" : "s"}`;
-    traffic.title = `↑ ${formatBytes(doc.bytesSent)} sent · ↓ ${formatBytes(doc.bytesReceived)} received`;
-    row.append(traffic);
-
-    const bytes = document.createElement("span");
-    bytes.className = "devtools-doc-meta";
-    bytes.textContent = formatBytes(doc.bytesSent + doc.bytesReceived);
-    row.append(bytes);
-
-    const activity = document.createElement("span");
-    activity.className = "devtools-message-time";
-    activity.textContent = formatRelativeTime(doc.lastActivity);
-    row.append(activity);
-
-    item.append(row);
-    return item;
-  }
-
-  getElement(): HTMLElement {
-    return this.element;
-  }
-
-  destroy() {
-    if (this.refreshInterval) {
-      clearInterval(this.refreshInterval);
-      this.refreshInterval = null;
+    this.body.append(node("tp-label", `Live shared types · client ${doc.provider.doc.clientID}`));
+    for (const [key, type] of this.fields) {
+      const entry = document.createElement("details");
+      const header = document.createElement("summary");
+      const xml = type instanceof XmlFragment || type instanceof XmlText;
+      header.textContent = `${key}   ·   ${type.constructor.name}`;
+      if (type instanceof XmlFragment)
+        header.append(`   ·   ${type.length} child${type.length === 1 ? "" : "ren"}`);
+      if (doc.changes[0]?.roots.includes(key)) header.className = "tp-blue";
+      const content = node(xml ? "tp-xml" : "tp-payload");
+      entry.append(header, content);
+      entry.open = this.rootState.get(type) ?? this.fields.length === 1;
+      const show = () => {
+        if (content.hasChildNodes()) return;
+        try {
+          if (xml) {
+            content.append(this.xml.render(type));
+            return;
+          }
+          const value = type.toJSON();
+          if (typeof value === "string") {
+            const pre = document.createElement("pre");
+            pre.textContent = value;
+            content.append(pre);
+          } else
+            content.append(
+              value === undefined
+                ? node("tp-code", "Type not initialized on this client")
+                : payloadValue(value),
+            );
+        } catch {
+          content.textContent = "Unable to inspect this shared type.";
+        }
+      };
+      if (entry.open) show();
+      entry.ontoggle = () => {
+        if (!entry.isConnected) return;
+        this.rootState.set(type, entry.open);
+        if (entry.open) show();
+      };
+      this.body.append(entry);
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { PresenceFeedEntry, PresencePeer } from "../utils/presence-tracker";
 import { formatRelativeTime } from "../utils/message-utils";
+import { button, node } from "./ui";
 
 /** Stable, readable color per user for the roster dot. */
 function peerColor(userId: string): string {
@@ -31,41 +32,71 @@ export class PresencePanel {
   private peers: PresencePeer[] = [];
   private feed: PresenceFeedEntry[] = [];
   private expandedPeers = new Set<string>();
-  private refreshInterval: ReturnType<typeof setInterval> | null = null;
+  private lastFeed?: PresenceFeedEntry;
+  private clocks = new Map<HTMLElement, number>();
+  private expandedData = new Map<PresencePeer, HTMLElement>();
+  private clock(at: number) {
+    const el = node("tp-time", formatRelativeTime(at));
+    this.clocks.set(el, at);
+    return el;
+  }
+  tick() {
+    for (const [el, at] of this.clocks) {
+      const text = formatRelativeTime(at);
+      if (el.textContent !== text) el.textContent = text;
+    }
+    for (const [peer, el] of this.expandedData) {
+      const text = JSON.stringify(
+        {
+          clientId: peer.clientId,
+          presence: peer.data,
+          awareness: this.session(peer)?.getStates().get(peer.awarenessId),
+        },
+        null,
+        2,
+      );
+      if (el.textContent !== text) el.textContent = text;
+    }
+  }
+  private session(peer: PresencePeer) {
+    return this.documents.find((d) => d.id === peer.document && d.provider?.document === d.id)
+      ?.provider.awareness;
+  }
 
   constructor() {
     this.element = document.createElement("div");
-    this.element.className = "devtools-flex devtools-flex-col devtools-h-full devtools-bg-white";
-
-    const header = document.createElement("div");
-    header.className = "devtools-list-header";
-    const title = document.createElement("h2");
-    title.className = "devtools-list-header-title";
-    title.textContent = "Presence";
-    header.append(title);
-    this.element.append(header);
+    this.element.className = "tp-presence devtools-flex devtools-flex-col devtools-bg-white";
 
     this.listContainer = document.createElement("div");
     this.listContainer.className = "devtools-flex-1 devtools-overflow-y-auto";
     this.element.append(this.listContainer);
 
-    this.refreshInterval = setInterval(() => {
-      if (this.element.isConnected && (this.peers.length > 0 || this.feed.length > 0)) {
-        this.render();
-      }
-    }, 1000);
-
     this.render();
   }
 
-  update(peers: PresencePeer[], feed: PresenceFeedEntry[]) {
+  private documents: import("../types").DocumentState[] = [];
+  update(
+    peers: PresencePeer[],
+    feed: PresenceFeedEntry[],
+    documents: import("../types").DocumentState[],
+  ) {
+    this.documents = documents;
+    if (
+      this.lastFeed === feed.at(-1) &&
+      peers.length === this.peers.length &&
+      peers.every((p, i) => p === this.peers[i])
+    )
+      return;
+    this.lastFeed = feed.at(-1);
     this.peers = peers;
     this.feed = feed;
     this.render();
   }
 
   private render() {
-    this.listContainer.innerHTML = "";
+    this.clocks.clear();
+    this.expandedData.clear();
+    this.listContainer.replaceChildren();
 
     if (this.peers.length === 0 && this.feed.length === 0) {
       const empty = document.createElement("div");
@@ -75,6 +106,11 @@ export class PresencePanel {
       return;
     }
 
+    const columns = node("tp-peer tp-label");
+    columns.append(
+      ...["Person", "Document", "Client ID", "Last seen", "Joined"].map((s) => node("", s)),
+    );
+    this.listContainer.append(columns);
     for (const peer of this.peers) {
       this.listContainer.append(this.renderPeer(peer));
     }
@@ -95,39 +131,49 @@ export class PresencePanel {
     const item = document.createElement("div");
     item.className =
       "devtools-px-2 devtools-py-1.5 devtools-border-b devtools-border-gray-200 devtools-cursor-pointer devtools-hover:bg-gray-50 devtools-transition-colors devtools-text-xs";
-    item.addEventListener("click", () => {
-      if (this.expandedPeers.has(peer.clientId)) {
-        this.expandedPeers.delete(peer.clientId);
+    const dataBox = document.createElement("pre");
+    dataBox.className = "devtools-presence-data";
+    const row = button(
+      "",
+      () => {
+        if (this.expandedPeers.has(peer.clientId)) this.expandedPeers.delete(peer.clientId);
+        else this.expandedPeers.add(peer.clientId);
+        toggle();
+      },
+      "tp-peer",
+    );
+    const toggle = () => {
+      const expanded = this.expandedPeers.has(peer.clientId);
+      row.setAttribute("aria-expanded", String(expanded));
+      if (expanded) {
+        item.append(dataBox);
+        this.expandedData.set(peer, dataBox);
+        this.tick();
       } else {
-        this.expandedPeers.add(peer.clientId);
+        dataBox.remove();
+        this.expandedData.delete(peer);
       }
-      this.render();
-    });
-
-    const row = document.createElement("div");
-    row.className = "devtools-message-row";
+    };
 
     const dot = document.createElement("span");
     dot.className = "devtools-presence-dot";
     dot.style.background = peerColor(peer.userId);
-    row.append(dot);
+    const person = node("tp-event-title");
+    person.append(dot);
+    row.append(person);
 
     const user = document.createElement("span");
     user.className = "devtools-presence-user";
-    user.textContent = peer.userId;
-    row.append(user);
+    const session = this.session(peer);
+    user.textContent = peer.userId + (session?.clientID === peer.awarenessId ? " · You" : "");
+    person.append(user);
 
-    const client = document.createElement("span");
-    client.className = "devtools-doc-meta";
-    client.textContent = peer.clientId;
-    client.title = "Server-assigned session/connection clientId";
-    row.append(client);
+    row.title = `Session: ${peer.clientId}`;
 
     const awareness = document.createElement("span");
     awareness.className = "devtools-doc-meta";
-    awareness.textContent = `awareness ${peer.awarenessId}`;
+    awareness.textContent = String(peer.awarenessId);
     awareness.title = "Y.js awareness clientID (equals the peer's Y.Doc clientID)";
-    row.append(awareness);
 
     if (peer.document) {
       const docEl = document.createElement("span");
@@ -140,20 +186,11 @@ export class PresencePanel {
       row.append(spacer);
     }
 
-    const joined = document.createElement("span");
-    joined.className = "devtools-message-time";
-    joined.textContent = `joined ${formatRelativeTime(peer.joinedAt)}`;
-    row.append(joined);
+    row.append(awareness, this.clock(peer.lastSeen), this.clock(peer.joinedAt));
 
     item.append(row);
 
-    if (this.expandedPeers.has(peer.clientId)) {
-      const dataBox = document.createElement("pre");
-      dataBox.className = "devtools-presence-data";
-      dataBox.textContent = JSON.stringify(peer.data, null, 2);
-      item.append(dataBox);
-    }
-
+    toggle();
     return item;
   }
 
@@ -173,27 +210,14 @@ export class PresencePanel {
     text.textContent = `${entry.userId} ${entry.kind === "join" ? "joined" : "left"}`;
     row.append(text);
 
-    const client = document.createElement("span");
-    client.className = "devtools-doc-meta";
-    client.textContent = entry.clientId;
-    row.append(client);
+    row.title = entry.clientId;
 
-    const time = document.createElement("span");
-    time.className = "devtools-message-time";
-    time.textContent = formatRelativeTime(entry.timestamp);
-    row.append(time);
+    row.append(this.clock(entry.timestamp));
 
     return row;
   }
 
   getElement(): HTMLElement {
     return this.element;
-  }
-
-  destroy() {
-    if (this.refreshInterval) {
-      clearInterval(this.refreshInterval);
-      this.refreshInterval = null;
-    }
   }
 }
