@@ -75,8 +75,7 @@ export class IdbFileCache implements FileCache {
       await this.#open();
       const store = this.#getStore(CHUNKS_STORE);
       const raw = (await idb.get(store, `${fileId}:${chunkIndex}`)) as unknown as
-        | ArrayBuffer
-        | undefined;
+        ArrayBuffer | undefined;
       return raw ? new Uint8Array(raw) : null;
     });
   }

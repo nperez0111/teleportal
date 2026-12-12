@@ -114,9 +114,11 @@ describe("Postgres Storage Benchmarks", () => {
     await seedPending(storage, deep, 1000);
 
     const flat = await bench("appendUpdate (0 pending)", () =>
-      storage.appendUpdate(shallow, entry));
+      storage.appendUpdate(shallow, entry),
+    );
     const loaded = await bench("appendUpdate (1000+ pending)", () =>
-      storage.appendUpdate(deep, entry));
+      storage.appendUpdate(deep, entry),
+    );
     console.log(
       `  → depth 1000 vs 0 latency ratio: ${(loaded.p50Ms / flat.p50Ms).toFixed(2)}x (≈1 proves O(1))`,
     );
@@ -132,9 +134,11 @@ describe("Postgres Storage Benchmarks", () => {
     const memory = new MemoryDocumentStorage(false);
 
     await bench("handleUpdate (postgres: lock+append+metadata)", () =>
-      storage.handleUpdate("bench-handle-update", update));
+      storage.handleUpdate("bench-handle-update", update),
+    );
     await bench("handleUpdate (in-memory ceiling)", () =>
-      memory.handleUpdate("bench-handle-update", update));
+      memory.handleUpdate("bench-handle-update", update),
+    );
   });
 
   it("handleSyncStep1 across pending-log depths", async () => {
@@ -149,7 +153,8 @@ describe("Postgres Storage Benchmarks", () => {
       await storage.handleUpdate(key, makeUpdate("base"));
       await seedPending(storage, key, depth);
       await bench(`handleSyncStep1 (${depth} pending)`, () =>
-        storage.handleSyncStep1(key, emptySV));
+        storage.handleSyncStep1(key, emptySV),
+      );
     }
   });
 
@@ -158,11 +163,13 @@ describe("Postgres Storage Benchmarks", () => {
     const storage = makeStorage();
 
     await bench("transaction (uncontended no-op)", () =>
-      storage.transaction("bench-tx", async () => {}));
+      storage.transaction("bench-tx", async () => {}),
+    );
     await bench("transaction (8-way same-key contention)", () =>
       Promise.all(
         Array.from({ length: 8 }, () => storage.transaction("bench-tx-hot", async () => {})),
-      ));
+      ),
+    );
   });
 
   it("rate limit get+set on the UNLOGGED table", async () => {
@@ -172,7 +179,8 @@ describe("Postgres Storage Benchmarks", () => {
     const state = { tokens: 10, lastRefill: Date.now(), windowMs: 1000, maxMessages: 100 };
 
     await bench("rateLimit setState (upsert)", () =>
-      rateLimits.setState("bench-rl", state, 60_000));
+      rateLimits.setState("bench-rl", state, 60_000),
+    );
     await bench("rateLimit getState", () => rateLimits.getState("bench-rl"));
   });
 

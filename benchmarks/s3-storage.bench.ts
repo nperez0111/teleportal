@@ -92,7 +92,8 @@ describe("S3 Storage Benchmarks", () => {
 
     let i = 0;
     await bench(`storeChunk (${formatBytes(CHUNK_BYTES)}, hash+put+count)`, () =>
-      temp.storeChunk(uploadId, i++, chunk, []));
+      temp.storeChunk(uploadId, i++, chunk, []),
+    );
   });
 
   it("completeUpload: HEAD-path vs forced GET-fallback", async () => {
@@ -111,9 +112,11 @@ describe("S3 Storage Benchmarks", () => {
     }
 
     await bench(`completeUpload (${chunkCount} chunks, HEAD leaf hashes)`, () =>
-      temp.completeUpload(fileId, chunkCount, fileId));
+      temp.completeUpload(fileId, chunkCount, fileId),
+    );
     await bench(`completeUpload (${chunkCount} chunks, GET fallback)`, () =>
-      bare.completeUpload(fileId, chunkCount, fileId));
+      bare.completeUpload(fileId, chunkCount, fileId),
+    );
   });
 
   it("storeFileFromUpload: server-side copy vs generic GET+PUT", async () => {

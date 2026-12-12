@@ -5,3 +5,7 @@ plugins = ["bun-plugin-tailwind"]
 # Use isolated installs to prevent dependency hoisting in workspaces
 # This ensures each workspace (like playground) has its own node_modules
 linker = "isolated"
+
+[fmt]
+printWidth = 100
+ignorePatterns = ["docs/.astro/**", "playground/.worker-dist/**"]

@@ -41,8 +41,7 @@ export type EncryptedUpdatePayload = Update;
  * updates cannot be confused at the type level.
  */
 export type EncryptedVersionedUpdate =
-  | { version: 1; data: EncryptedUpdatePayload }
-  | { version: 2; data: EncryptedUpdatePayload };
+  { version: 1; data: EncryptedUpdatePayload } | { version: 2; data: EncryptedUpdatePayload };
 
 const CONTENT_ENCRYPTED_VERSION = 1;
 

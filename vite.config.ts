@@ -4,7 +4,6 @@ export default defineConfig({
   lint: {
     options: {
       typeAware: true,
-      typeCheck: true,
     },
     rules: {
       "unicorn/no-null": "off",

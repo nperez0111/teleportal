@@ -46,8 +46,7 @@ export type SyncStep2UpdateV1 = Tag<Uint8Array, "sync-step-2-update-v1">;
 export type SyncStep2UpdateV2 = Tag<Uint8Array, "sync-step-2-update-v2">;
 
 export type VersionedSyncStep2Update =
-  | { version: 1; data: SyncStep2UpdateV1 }
-  | { version: 2; data: SyncStep2UpdateV2 };
+  { version: 1; data: SyncStep2UpdateV1 } | { version: 2; data: SyncStep2UpdateV2 };
 
 /**
  * @deprecated Use `SyncStep2UpdateV2` for storage, or `VersionedSyncStep2Update` on the wire.

@@ -168,9 +168,7 @@ The `Server` extends `Observable` and emits typed events you can listen to for c
 ```typescript
 import { Server } from "teleportal/server";
 
-const server = new Server({
-  /* ... */
-});
+const server = new Server({/* ... */});
 
 server.on("document-load", (data) => {
   console.log("Document loaded:", data.documentId);

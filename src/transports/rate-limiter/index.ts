@@ -10,8 +10,7 @@ import {
 import type { RateLimitStorage } from "../../storage/types";
 
 export type LimitResolver<Context extends ServerContext> =
-  | number
-  | ((message: Message<Context>) => number | Promise<number>);
+  number | ((message: Message<Context>) => number | Promise<number>);
 
 /**
  * When at least one whole token will be available again. A token bucket

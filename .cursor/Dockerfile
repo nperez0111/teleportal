@@ -2,7 +2,7 @@
 # Do NOT copy app code; the agent clones the repo. Include dev tools only.
 # See: https://cursor.com/environment-json-dockerfile
 
-FROM oven/bun:1.3.9-debian
+FROM oven/bun:1.4.5-debian
 
 # Dev tools agents need (clone repo, HTTPS, etc.)
 RUN apt-get update && apt-get install -y --no-install-recommends \
