@@ -58,6 +58,7 @@
     "./devtools": "./dist/devtools/index.mjs",
     "./agent": "./dist/agent/index.mjs",
     "./attribution": "./dist/lib/attribution/index.mjs",
+    "./movable-tree": "./dist/movable-tree/index.mjs",
     "./rpc": "./dist/lib/rpc/index.mjs",
     "./utils": "./dist/utils/index.mjs"
   },
