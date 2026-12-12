@@ -370,8 +370,6 @@ describe("PostgresDocumentStorage", () => {
         sidecars: [],
       });
       doc.getText("t").insert(5, " world");
-      const sv = Y.encodeStateVector(doc);
-      void sv;
       const state = await storage.getDocumentState(key);
       expect(state).not.toBeNull();
       const materialized = new Y.Doc();

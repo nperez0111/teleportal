@@ -522,7 +522,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "DocMessage.encode()",
         () => {
           msg.resetEncoded();
-          void msg.encoded;
+          return msg.encoded;
         },
         { iterations: 1000 },
       );
@@ -549,7 +549,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "DocMessage.id (SHA-256 hash)",
         () => {
           msg.resetEncoded();
-          void msg.id;
+          return msg.id;
         },
         { iterations: 1000 },
       );

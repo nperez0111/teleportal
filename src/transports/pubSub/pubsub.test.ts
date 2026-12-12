@@ -291,7 +291,6 @@ describe("PubSub Source", () => {
     });
 
     const messages: any[] = [];
-    let batchCount = 0;
 
     // Start reading in background
     const readPromise = (async () => {
@@ -299,7 +298,6 @@ describe("PubSub Source", () => {
         for (const msg of batch) {
           messages.push(msg);
         }
-        batchCount++;
         if (messages.length >= 2) break;
       }
     })();

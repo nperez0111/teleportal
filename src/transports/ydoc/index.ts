@@ -473,8 +473,7 @@ export function getYDocSink<Context extends ClientContext>({
           case "presence":
             break;
           default: {
-            const _exhaustive: never = chunk;
-            void _exhaustive;
+            chunk satisfies never;
             break;
           }
         }
