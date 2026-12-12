@@ -65,7 +65,7 @@ class ProviderManager {
     return ProviderManager.instance;
   }
 
-  private async getProviderConnection(): Promise<Connection> {
+  async getProviderConnection(): Promise<Connection> {
     if (!this.connectionPromise) {
       this.connectionPromise = fetchToken(getIdentity().name)
         .then((token) =>
@@ -179,6 +179,15 @@ class ProviderManager {
   }
 }
 
+export async function openWorkspace(id: string) {
+  return Provider.create({
+    connection: await ProviderManager.getInstance().getProviderConnection(),
+    document: `workspace-${id}`,
+    encryptionKey: false,
+    enableOfflinePersistence: true,
+  });
+}
+
 export function useProvider(
   documentId: string | null | undefined,
   key: CryptoKey | undefined,
@@ -204,6 +213,6 @@ export function useProvider(
   }, [documentId, key, wrappingKey]);
 
   return {
-    provider,
+    provider: provider?.document === documentId ? provider : null,
   };
 }

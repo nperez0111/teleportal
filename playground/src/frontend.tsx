@@ -1,35 +1,12 @@
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/shell";
-import { TanStackDevtools } from "@tanstack/react-devtools";
-import { TeleportalDevtoolsPanelReact } from "./devtools";
+import { getDevtoolsState } from "teleportal/devtools";
 
 const elem = document.getElementById("root")!;
-const app = (
-  // <StrictMode>
-  <>
-    <Shell />
-
-    <TanStackDevtools
-      config={{
-        customTrigger: (
-          <img
-            src="https://github.com/nperez0111/teleportal/blob/main/assets/pepper.svg?raw=true"
-            width={60}
-            height={60}
-          />
-        ),
-      }}
-      plugins={[
-        {
-          name: "TelePortal",
-          render: <TeleportalDevtoolsPanelReact />,
-          defaultOpen: true,
-        },
-      ]}
-    />
-  </>
-  // </StrictMode>
-);
+const embedded = new URLSearchParams(location.search).get("show-sidebar") === "false";
+// Collect the initial handshake even before Pepper opens the inspector.
+getDevtoolsState();
+const app = <Shell embedded={embedded} />;
 
 if (import.meta.hot) {
   // With hot module reloading, `import.meta.hot.data` is persisted.

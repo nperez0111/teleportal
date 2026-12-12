@@ -1,82 +1,160 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Icon } from "./icon";
 import { Sidebar } from "./sidebar";
 import { DocumentEditor } from "./documentEditor";
 import { fileService } from "../services/fileService";
 
-export function Shell() {
-  const [currentDocumentId, setCurrentDocumentId] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
-  // Check if sidebar should be hidden via query parameter
-  const shouldHideSidebar = (() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get("show-sidebar") === "false";
-  })();
-
+function PageFinder({ select, close }: { select: (id: string) => void; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const pages = fileService.documents.filter((page) =>
+    page.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const active = pages[index] ?? pages[0];
   useEffect(() => {
-    async function load() {
-      // Load documents and restore the last viewed document
-      const documents = await fileService.loadAllDocuments();
-
-      const doc = await fileService.loadDocumentFromUrl(window.location.search);
-      if (doc) {
-        setCurrentDocumentId(doc.id);
-        return;
-      }
-      if (fileService.documents.length === 0) {
-        // Create demo documents if none exist
-        createDemoDocuments();
-      }
-
-      // Try to restore the last viewed document
-      const savedDocumentId = fileService.getCurrentDocumentId();
-      if (savedDocumentId && fileService.getDocument(savedDocumentId)) {
-        setCurrentDocumentId(savedDocumentId);
-      } else if (documents.length > 0) {
-        // Fall back to the first document if the saved one doesn't exist
-        setCurrentDocumentId(documents[0].id);
-      }
-    }
-    load();
+    dialog.current?.showModal();
   }, []);
-
-  // Close sidebar when clicking outside on mobile
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 768) {
-        setIsSidebarOpen(false);
-      }
+    dialog.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active?.id]);
+  function open(id: string) {
+    dialog.current?.close();
+    select(id);
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="page-finder"
+      aria-label="Find a page"
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <header>
+        <Icon name="search" />
+        <input
+          autoFocus
+          aria-label="Search pages"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="page-results"
+          aria-activedescendant={active && `result-${active.id}`}
+          placeholder={`Search ${fileService.active?.name || "pages"}…`}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (!active || e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") open(active.id);
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setIndex((index + (e.key === "ArrowDown" ? 1 : -1) + pages.length) % pages.length);
+            }
+          }}
+        />
+        <button aria-label="Close search" onClick={() => dialog.current?.close()}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div role="listbox" id="page-results">
+        {pages.map((page) => (
+          <button
+            key={page.id}
+            role="option"
+            tabIndex={-1}
+            id={`result-${page.id}`}
+            aria-selected={page === active}
+            onClick={() => open(page.id)}
+          >
+            {page.encryption ? <Icon name="lock" /> : page.icon || <Icon name="page" />}
+            <span className="truncate">{page.name}</span>
+            {page.parentId && (
+              <small className="truncate">{fileService.getDocument(page.parentId)?.name}</small>
+            )}
+            {page === active && <kbd>↵</kbd>}
+          </button>
+        ))}
+        {!active && <p>No pages found</p>}
+      </div>
+      <footer>
+        ↑ ↓ Navigate<span>↵ Open page</span>
+        <span>Esc Close</span>
+      </footer>
+    </dialog>
+  );
+}
+
+export function Shell({ embedded: shouldHideSidebar }: { embedded: boolean }) {
+  const [finding, setFinding] = useState(false);
+  const [requested, setRequested] = useState<string | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(
+    !shouldHideSidebar && window.innerWidth >= 768,
+  );
+  const [mobile, setMobile] = useState(window.innerWidth < 768);
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const off = fileService.on("documents", () => refresh((n) => n + 1));
+    const wide = matchMedia("(min-width: 768px)");
+    const resize = () => {
+      setMobile(!wide.matches);
+      setIsSidebarOpen(!shouldHideSidebar && wide.matches);
     };
+    function shortcut(e: KeyboardEvent) {
+      if (shouldHideSidebar) return;
+      if (
+        !fileService.pageOnly &&
+        !e.defaultPrevented &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        setFinding(true);
+      }
+      if (
+        e.key === "Escape" &&
+        !wide.matches &&
+        !document.querySelector(":popover-open, dialog[open]")
+      )
+        setIsSidebarOpen(false);
+    }
+    wide.addEventListener("change", resize);
+    window.addEventListener("keydown", shortcut);
+    return () => {
+      off();
+      wide.removeEventListener("change", resize);
+      window.removeEventListener("keydown", shortcut);
+    };
+  }, [shouldHideSidebar]);
 
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    fileService
+      .load()
+      .then((id) => {
+        setRequested(id);
+        setReady(true);
+      })
+      .catch(() => setError("Could not open this workspace. Reload to try again."));
   }, []);
 
-  const createDemoDocuments = async () => {
-    const demoDocs = [
-      "Welcome to Your Workspace",
-      "Getting Started Guide",
-      "Project Ideas",
-      "Meeting Notes",
-    ];
+  const page = ready ? (fileService.getDocument(requested) ?? fileService.documents[0]) : undefined;
+  const currentDocumentId = page?.id ?? null;
+  useEffect(() => {
+    if (!currentDocumentId) return;
+    setError("");
+    fileService.prepare(currentDocumentId).catch((err) => setError(err.message));
+  }, [currentDocumentId]);
 
-    const documents = await Promise.all(
-      demoDocs.map((name) =>
-        fileService.createDocument({
-          name,
-          encrypted: false,
-        }),
-      ),
-    );
-    setCurrentDocumentId(documents[0].id);
-  };
-
-  const handleDocumentSelect = (documentId: string) => {
-    setCurrentDocumentId(documentId);
-    // Save the selected document ID for persistence
+  const handleDocumentSelect = (documentId: string | null) => {
+    setRequested(documentId);
     fileService.saveCurrentDocumentId(documentId);
     // Close sidebar on mobile after selecting a document
-    if (window.innerWidth < 768) {
+    if (documentId && mobile) {
       setIsSidebarOpen(false);
     }
   };
@@ -90,46 +168,40 @@ export function Shell() {
   };
 
   return (
-    <div className="flex h-screen bg-white dark:bg-gray-950 relative">
-      {/* Overlay for mobile when sidebar is open */}
-      {!shouldHideSidebar && isSidebarOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black bg-opacity-50 z-30"
-          onClick={closeSidebar}
-          aria-label="Close sidebar"
-        />
+    <div
+      className="flex h-full bg-white dark:bg-gray-950 relative"
+      data-embedded={shouldHideSidebar}
+    >
+      {ready && finding && (
+        <PageFinder select={handleDocumentSelect} close={() => setFinding(false)} />
       )}
-
-      {/* Sidebar */}
-      {!shouldHideSidebar && (
-        <div
-          className={`
-          ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
-          md:translate-x-0
-          fixed md:relative
-          z-40 md:z-auto
-          transition-transform duration-300 ease-in-out
-          h-full
-        `}
-        >
+      {!shouldHideSidebar && isSidebarOpen && ready && (
+        <>
+          <div
+            className="md:hidden fixed inset-0 bg-black/40 z-30"
+            onClick={closeSidebar}
+            aria-label="Close sidebar"
+          />
           <Sidebar
+            onSearch={() => setFinding(true)}
             currentDocumentId={currentDocumentId}
             onDocumentSelect={handleDocumentSelect}
-            isMobile={window.innerWidth < 768}
-            onClose={isSidebarOpen ? closeSidebar : undefined}
+            onClose={closeSidebar}
           />
-        </div>
+        </>
       )}
-
-      {/* Main content */}
-      <div className="flex-1 overflow-hidden">
-        <DocumentEditor
-          documentId={currentDocumentId}
-          isSidebarOpen={isSidebarOpen}
-          toggleSidebar={shouldHideSidebar ? undefined : toggleSidebar}
-          closeSidebar={shouldHideSidebar ? undefined : closeSidebar}
-        />
-      </div>
+      <main className="flex-1 overflow-hidden" inert={ready && isSidebarOpen && mobile}>
+        {error || !ready || (page?.encryption && !page.wrappingKey && !page.encryptedKey) ? (
+          <div className="empty-workspace">{error || "Opening…"}</div>
+        ) : (
+          <DocumentEditor
+            document={page}
+            onSelect={handleDocumentSelect}
+            isSidebarOpen={isSidebarOpen}
+            toggleSidebar={shouldHideSidebar ? undefined : toggleSidebar}
+          />
+        )}
+      </main>
     </div>
   );
 }

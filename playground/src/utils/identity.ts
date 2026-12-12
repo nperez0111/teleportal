@@ -23,6 +23,8 @@ function randomName(): string {
  * author in the same color across the timeline, cursors, and composition bar.
  */
 export function colorForUser(userId: string): string {
+  if (userId === "Maya") return "#c5afff";
+  if (userId === "Alex") return "#75dacf";
   let hue = 0;
   for (let i = 0; i < userId.length; i++) {
     hue = (hue * 31 + userId.charCodeAt(i)) % 360;
@@ -56,6 +58,10 @@ export function getIdentity(): Identity {
   const paramUser =
     typeof location !== "undefined" ? new URLSearchParams(location.search).get("user") : null;
   if (paramUser) {
+    // Sibling embeds share sessionStorage. Keep each demo identity in its own URL.
+    if (new URLSearchParams(location.search).get("show-sidebar") === "false") {
+      return { name: paramUser, color: colorForUser(paramUser) };
+    }
     sessionStorage.setItem(KEY, paramUser);
   }
   const sessionUser = sessionStorage.getItem(KEY);
@@ -70,12 +76,13 @@ export function getIdentity(): Identity {
   return { name, color: colorForUser(name) };
 }
 
-/**
- * Update this tab's identity. The active connection is tied to the identity's
- * token, so the caller is expected to reload to reconnect as the new user.
- */
-export function setIdentity(name: string): Identity {
-  const trimmed = name.trim() || randomName();
-  localStorage.setItem(KEY, trimmed);
-  return { name: trimmed, color: colorForUser(trimmed) };
+export function switchIdentity(name: string, url: URL) {
+  if (name === localStorage.getItem(KEY)) {
+    sessionStorage.removeItem(KEY);
+    url.searchParams.delete("user");
+  } else {
+    url.searchParams.set("user", name);
+  }
+  url.searchParams.set("direct", "");
+  location.replace(url);
 }

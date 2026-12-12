@@ -36,7 +36,7 @@ export function useConnectionState(provider: PlaygroundProvider | null): Connect
     () => provider?.connection.state ?? { type: "disconnected" },
   );
   const [bufferedMessageCount, setBufferedMessageCount] = useState(0);
-  const pollRef = useRef<ReturnType<typeof setInterval>>();
+  const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
     if (!provider) {

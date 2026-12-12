@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  createEncryptionKey,
+  generateEncryptionKey,
   exportEncryptionKey,
   importEncryptionKey,
 } from "teleportal/encryption-key";
@@ -107,7 +107,7 @@ export function useEncryptionKeyFromUrl(isEncrypted: boolean = false) {
           console.error("Failed to import key from URL:", error);
         }
       } else if (isEncrypted) {
-        const key = await createEncryptionKey();
+        const key = await generateEncryptionKey();
         const exported = await exportEncryptionKey(key);
 
         setNewKey(exported);

@@ -1,385 +1,429 @@
 import { useState } from "react";
-import { Document, fileService } from "../services/fileService";
+import { type Document, fileService } from "../services/fileService";
+import { Icon } from "./icon";
+import { getIdentity } from "../utils/identity";
 
-interface SidebarProps {
-  currentDocumentId: string | null;
-  onDocumentSelect: (documentId: string) => void;
-  isMobile?: boolean;
-  onClose?: () => void;
+import { copyLink } from "../utils/copyLink";
+
+function WorkspaceMenu({ settings = false }: { settings?: boolean }) {
+  const [creating, setCreating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [icon, setIcon] = useState("");
+  const current = fileService.active;
+  if (!current) return null;
+  function create() {
+    setIcon("🌱");
+    setCreating(true);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>("#workspace-name")?.select(),
+    );
+  }
+  return (
+    <>
+      {!settings && (
+        <button
+          className="playground-brand"
+          title="Switch workspace"
+          popoverTarget="workspace-menu"
+          onClick={() => setCreating(false)}
+        >
+          {current.icon ? <span>{current.icon}</span> : <i />}
+          <span className="truncate">{current.name}</span>
+          <Icon name="chevron" />
+        </button>
+      )}
+      <div
+        id={settings ? "workspace-settings" : "workspace-menu"}
+        className="tool-menu"
+        popover="auto"
+        onBeforeToggle={(e) => {
+          if (settings && e.newState === "open") {
+            setIcon(current.icon);
+            setCopied(false);
+            e.currentTarget.querySelector("form")?.reset();
+          }
+        }}
+      >
+        {!settings && !creating ? (
+          <>
+            <strong>Workspaces</strong>
+            {fileService.workspaces.map((entry) => (
+              <button
+                key={entry.id}
+                aria-current={entry.id === current.id}
+                onClick={(e) => {
+                  if (entry.id === current.id) e.currentTarget.parentElement!.hidePopover();
+                  else fileService.switchWorkspace(entry.id);
+                }}
+              >
+                <span>{entry.icon || "🌀"}</span>
+                <span className="truncate">{entry.name}</span>
+                {entry.joined && <small>Joined</small>}
+                {entry.id === current.id && <Icon name="check" />}
+              </button>
+            ))}
+            <hr />
+            <button onClick={create}>
+              <Icon name="add" />
+              Create workspace
+            </button>
+          </>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = String(new FormData(e.currentTarget).get("name")).trim();
+              if (!name) return;
+              if (!settings) fileService.createWorkspace(name, icon);
+              else fileService.workspace!.customize(name, icon);
+              e.currentTarget.parentElement!.hidePopover();
+            }}
+          >
+            <strong>{settings ? "Workspace settings" : "New workspace"}</strong>
+            <input
+              id={settings ? "workspace-title" : "workspace-name"}
+              name="name"
+              aria-label="Workspace name"
+              placeholder="Workspace name"
+              required
+              maxLength={60}
+              defaultValue={settings ? current.name : ""}
+            />
+            <div className="workspace-icons">
+              {["🌱", "🦜", "✨", "💼", "🏡", "🎨", "🌊"].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={icon === value}
+                  onClick={() => setIcon(value)}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+            <p>
+              {!settings
+                ? "Starts with a blank page. Share it when you’re ready."
+                : "Everyone in this workspace will see these changes."}
+            </p>
+            <div className="workspace-actions">
+              <button
+                type="button"
+                onClick={(e) =>
+                  settings
+                    ? e.currentTarget.closest<HTMLElement>("[popover]")!.hidePopover()
+                    : setCreating(false)
+                }
+              >
+                Cancel
+              </button>
+              <button type="submit">{settings ? "Save" : "Create"}</button>
+            </div>
+          </form>
+        )}
+        {settings && (
+          <>
+            <hr />
+            <strong>Sharing</strong>
+            <p>Anyone with the workspace link can edit all pages and subpages.</p>
+            <button onClick={async () => setCopied(await copyLink())}>
+              <Icon name={copied ? "check" : "link"} />
+              {copied ? "Workspace link copied" : "Copy workspace link"}
+            </button>
+            {current.joined && (
+              <button onClick={() => fileService.forgetWorkspace()}>
+                <Icon name="close" />
+                Forget on this device
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
 }
 
 export function Sidebar({
+  onSearch,
   currentDocumentId,
   onDocumentSelect,
-  isMobile = false,
   onClose,
-}: SidebarProps) {
-  const documents = fileService.documents;
-  const [, forceUpdate] = useState<number>(0);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showCopiedTooltip, setShowCopiedTooltip] = useState<string | null>(null);
-
-  const createNewDocument = async (encrypted: boolean = false) => {
-    const newDoc = await fileService.createDocument({
-      name: "Untitled",
-      encrypted,
+}: {
+  onSearch: () => void;
+  currentDocumentId: string | null;
+  onDocumentSelect: (id: string | null) => void;
+  onClose: () => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const identity = getIdentity();
+  const tree = fileService.workspace?.tree;
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  const [moving, setMoving] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  function collapse(id: string, hide: boolean) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (hide) next.add(id);
+      else next.delete(id);
+      return next;
     });
-    forceUpdate((prev) => prev + 1);
-    onDocumentSelect(newDoc.id);
-  };
-
-  const handleCreateRegularDocument = () => {
-    createNewDocument(false);
-  };
-
-  const handleCreateEncryptedDocument = () => {
-    createNewDocument(true);
-  };
-
-  const startEditing = (doc: Document) => {
-    setEditingId(doc.id);
-    setEditingName(doc.name);
-  };
-
-  const saveEdit = async () => {
-    if (editingId && editingName.trim()) {
-      await fileService.updateDocument(editingId, {
-        name: editingName.trim(),
-      });
-      forceUpdate((prev) => prev + 1);
-    }
-    setEditingId(null);
-    setEditingName("");
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditingName("");
-  };
-
-  const deleteDocument = async (id: string) => {
-    await fileService.deleteDocument(id);
-    forceUpdate((prev) => prev + 1);
-    if (currentDocumentId === id) {
-      // Clear the saved document ID since it was deleted
-      fileService.saveCurrentDocumentId(null);
-      const remainingDocs = fileService.documents;
-      if (remainingDocs.length > 0) {
-        onDocumentSelect(remainingDocs[0].id);
-      }
-    }
-  };
-
-  const handleShare = async (doc: Document) => {
-    try {
-      const url = await fileService.shareDocumentUrl(doc.id);
-      await navigator.clipboard.writeText(url);
-      setShowCopiedTooltip(doc.id);
-      setTimeout(() => setShowCopiedTooltip(null), 2000);
-    } catch (error) {
-      console.error("Failed to copy URL:", error);
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString();
-  };
-
-  // Filter documents based on search query
-  const filteredDocuments = documents.filter((doc) =>
-    doc.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  }
+  function move(id: string, parentId?: string) {
+    fileService.workspace?.move(id, parentId);
+    if (parentId) collapse(parentId, false);
+    setDragging(null);
+    setMoving(null);
+  }
+  const pages = fileService.documents.filter(
+    (doc) =>
+      !tree?.getNode(doc.id)?.path.some((node) => node.id !== doc.id && collapsed.has(node.id)),
   );
-
+  function select(id: string | null) {
+    setEditing(null);
+    onDocumentSelect(id);
+  }
+  async function create(encrypted: boolean, parentId?: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const page = await fileService.createDocument({ name: "Untitled", encrypted, parentId });
+      if (parentId) collapse(parentId, false);
+      select(page.id);
+    } catch {
+      setNotice("Could not create page. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function remove(doc: Document) {
+    const node = tree?.getNode(doc.id);
+    if (
+      !node ||
+      !confirm(
+        `Remove “${doc.name}”${node.children.length ? " and its subpages" : ""} from this workspace for everyone?`,
+      )
+    )
+      return;
+    node.delete();
+    if (!fileService.getDocument(currentDocumentId)) select(fileService.documents[0]?.id ?? null);
+  }
   return (
-    <div
-      className={`${isMobile ? "w-80" : "w-64"} bg-gray-50 dark:bg-gray-950 border-r border-gray-200 dark:border-gray-800 flex flex-col h-full max-w-[calc(100vw-2rem)] md:max-w-none`}
-    >
-      {/* Header */}
-      <div className="px-4 h-20 flex items-center justify-between border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center justify-between w-full">
-          <div className="flex items-center space-x-3">
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-white">TelePortal</h2>
-            {isMobile && onClose && (
-              <button
-                onClick={onClose}
-                className="p-1 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-900 rounded-lg transition-colors ml-auto"
-                title="Close sidebar"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            )}
-          </div>
-          <div className="flex items-center space-x-1">
-            <button
-              onClick={handleCreateEncryptedDocument}
-              className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-900 rounded-lg transition-colors"
-              title="Create encrypted document"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-            </button>
-            <button
-              onClick={handleCreateRegularDocument}
-              className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-900 rounded-lg transition-colors"
-              title="Create new document"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Search */}
-      <div className="p-3 border-b border-gray-200 dark:border-gray-800">
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Search documents..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full px-3 py-2 pl-10 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
-          />
-          <svg
-            className="absolute left-3 top-2.5 w-4 h-4 text-gray-400 dark:text-gray-500"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-        </div>
-      </div>
-
-      {/* Document List */}
-      <div className="flex-1 overflow-y-auto p-2">
-        {documents.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-            <div className="mb-4">
-              <svg
-                className="w-12 h-12 mx-auto text-gray-300 dark:text-gray-700"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1}
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                />
-              </svg>
-            </div>
-            <p className="font-medium mb-2">Welcome to your workspace!</p>
-            <p className="text-sm mb-4">Create your first document to get started</p>
-            <button
-              onClick={handleCreateRegularDocument}
-              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 underline"
-            >
-              Create your first document
-            </button>
-          </div>
-        ) : filteredDocuments.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-            <div className="mb-4">
-              <svg
-                className="w-12 h-12 mx-auto text-gray-300 dark:text-gray-700"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-            </div>
-            <p className="font-medium mb-2">No documents found</p>
-            <p className="text-sm">Try adjusting your search terms</p>
-          </div>
+    <nav className="navigation" aria-label="Workspace">
+      <header>
+        {fileService.pageOnly ? (
+          <h2 className="playground-brand">
+            <i />
+            Teleportal
+          </h2>
         ) : (
-          <div className="space-y-1">
-            {filteredDocuments.map((doc) => (
-              <div
-                key={doc.id}
-                className={`group relative p-3 rounded-lg cursor-pointer transition-colors ${
-                  currentDocumentId === doc.id
-                    ? "bg-blue-100 dark:bg-gray-900 ring-2 ring-blue-200 dark:ring-gray-700"
-                    : "hover:bg-gray-100 dark:hover:bg-gray-900"
-                }`}
-                onClick={() => onDocumentSelect(doc.id)}
-              >
-                {editingId === doc.id ? (
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      value={editingName}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveEdit();
-                        if (e.key === "Escape") cancelEdit();
-                      }}
-                      onBlur={saveEdit}
-                      className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-700 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-white"
-                      autoFocus
-                    />
-                    <div className="flex space-x-1">
-                      <button
-                        onClick={saveEdit}
-                        className="text-xs px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600"
-                      >
-                        Save
-                      </button>
-                      <button
-                        onClick={cancelEdit}
-                        className="text-xs px-2 py-1 bg-gray-500 text-white rounded hover:bg-gray-600"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-1">
-                          <h3 className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                            {doc.name}
-                          </h3>
-                          {Boolean(doc.encryptedKey) && (
-                            <svg
-                              className="w-3 h-3 text-gray-500 dark:text-gray-400 flex-shrink-0"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                              />
-                            </svg>
-                          )}
-                        </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                          Updated {formatDate(doc.updatedAt)}
-                        </p>
-                      </div>
-                      <div
-                        className={`${isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100"} transition-opacity flex space-x-1`}
-                      >
-                        <div className="relative">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleShare(doc);
-                            }}
-                            className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded touch-manipulation"
-                            title="Share document"
-                          >
-                            <svg
-                              className="w-3 h-3"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                              />
-                            </svg>
-                          </button>
-                          {showCopiedTooltip === doc.id && (
-                            <div className="absolute top-full right-0 mt-2 px-3 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-xs rounded-md shadow-lg z-10 whitespace-nowrap">
-                              URL copied to clipboard!
-                              <div className="absolute bottom-full right-1 w-0 h-0 border-l-4 border-r-4 border-b-4 border-transparent border-b-gray-900 dark:border-b-gray-100"></div>
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startEditing(doc);
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded touch-manipulation"
-                          title="Edit name"
-                        >
-                          <svg
-                            className="w-3 h-3"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                            />
-                          </svg>
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteDocument(doc.id);
-                          }}
-                          className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 rounded touch-manipulation"
-                          title="Delete document"
-                        >
-                          <svg
-                            className="w-3 h-3"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <WorkspaceMenu />
         )}
+        <button title="Hide sidebar" onClick={onClose}>
+          <Icon name="sidebar" />
+        </button>
+      </header>
+      {fileService.pageOnly && (
+        <button className="workspace-back" onClick={() => fileService.switchWorkspace()}>
+          ← My workspace
+        </button>
+      )}
+      {!fileService.pageOnly && (
+        <>
+          <button className="search-pages" onClick={onSearch}>
+            <Icon name="search" />
+            Search
+            <kbd>⌘ K</kbd>
+          </button>
+          <div className="create-page">
+            <button disabled={busy} onClick={() => create(false)}>
+              <Icon name="edit" />
+              New page
+            </button>
+            <button disabled={busy} title="New encrypted page" onClick={() => create(true)}>
+              <Icon name="lock" />
+            </button>
+          </div>
+        </>
+      )}
+      <h3 onDragOver={(e) => e.preventDefault()} onDrop={() => dragging && move(dragging)}>
+        {dragging ? "Drop here for top level" : fileService.pageOnly ? "Shared page" : "Pages"}
+      </h3>
+      <div className="pages">
+        {pages.map((doc) => {
+          const node = tree?.getNode(doc.id);
+          return (
+            <div
+              key={doc.id}
+              className="page-row"
+              data-current={doc.id === currentDocumentId}
+              style={{ paddingLeft: Math.min(7, (node?.depth ?? 1) - 1) * 14 }}
+              draggable={!!node && !editing}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", doc.name);
+                setDragging(doc.id);
+              }}
+              onDragEnd={() => setDragging(null)}
+              onDragOver={(e) => {
+                if (dragging) e.preventDefault();
+              }}
+              onDrop={() => dragging && move(dragging, doc.id)}
+            >
+              {editing === doc.id ? (
+                <input
+                  aria-label="Rename page"
+                  autoFocus
+                  defaultValue={doc.name}
+                  onFocus={(e) => e.target.select()}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== doc.name)
+                      void fileService.updateDocument(doc.id, { name });
+                    setEditing(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") {
+                      e.currentTarget.value = doc.name;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+              ) : (
+                <>
+                  {!!node?.children.length && (
+                    <button
+                      className="disclosure"
+                      title={collapsed.has(doc.id) ? "Expand subpages" : "Collapse subpages"}
+                      aria-expanded={!collapsed.has(doc.id)}
+                      onClick={() => collapse(doc.id, !collapsed.has(doc.id))}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  )}
+                  <button
+                    className="page-name"
+                    aria-current={doc.id === currentDocumentId ? "page" : undefined}
+                    title={`${doc.name} · Updated ${new Date(doc.updatedAt).toLocaleDateString()}`}
+                    onClick={() => select(doc.id)}
+                  >
+                    {doc.icon && !doc.encryption ? (
+                      <span>{doc.icon}</span>
+                    ) : (
+                      <Icon name={doc.encryption ? "lock" : "page"} />
+                    )}
+                    <span className="truncate">{doc.name}</span>
+                  </button>
+                  {node && (
+                    <>
+                      <button
+                        className="more"
+                        title={`Add subpage to ${doc.name}`}
+                        disabled={busy}
+                        onClick={() => create(false, doc.id)}
+                      >
+                        <Icon name="add" />
+                      </button>
+                      <button
+                        className="more"
+                        title={`Actions for ${doc.name}`}
+                        popoverTarget={`actions-${doc.id}`}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const menu = e.currentTarget.popoverTargetElement as HTMLElement;
+                          menu.style.left = `${rect.right - 170}px`;
+                          menu.style.top = `${Math.max(0, Math.min(rect.bottom, innerHeight - 170))}px`;
+                          setMoving(null);
+                        }}
+                      >
+                        <Icon name="more" />
+                      </button>
+                      <div
+                        className="page-actions"
+                        popover="auto"
+                        id={`actions-${doc.id}`}
+                        onClick={(e) => {
+                          if (!(e.target as Element).closest("[data-move]"))
+                            e.currentTarget.hidePopover();
+                        }}
+                      >
+                        {moving === doc.id ? (
+                          <>
+                            <button onClick={() => move(doc.id)}>Top level</button>
+                            {fileService.documents
+                              .filter((target) =>
+                                fileService.workspace?.moveTarget(doc.id, target.id),
+                              )
+                              .map((target) => (
+                                <button key={target.id} onClick={() => move(doc.id, target.id)}>
+                                  <span className="truncate">
+                                    {target.icon || "📄"} {target.name}
+                                  </span>
+                                </button>
+                              ))}
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => setEditing(doc.id)}>
+                              <Icon name="edit" />
+                              Rename
+                            </button>
+                            <button data-move onClick={() => setMoving(doc.id)}>
+                              <Icon name="move" />
+                              Move to…
+                            </button>
+                            <button
+                              onClick={async () => {
+                                if (await copyLink(doc.id)) {
+                                  setNotice("Link copied");
+                                  setTimeout(() => setNotice(""), 2000);
+                                }
+                              }}
+                            >
+                              <Icon name="link" />
+                              Copy page link
+                            </button>
+                            <button onClick={() => remove(doc)}>
+                              <Icon name="trash" />
+                              Remove
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+        {!pages.length && <p>No pages yet</p>}
       </div>
-    </div>
+      {notice && <p role="status">{notice}</p>}
+      <footer>
+        <button
+          disabled={fileService.pageOnly}
+          popoverTarget={fileService.pageOnly ? undefined : "workspace-settings"}
+          title={fileService.pageOnly ? undefined : "Workspace settings and sharing"}
+        >
+          <span className="monogram" style={{ background: identity.color }}>
+            {identity.name[0]}
+          </span>
+          <span className="truncate">
+            {identity.name}
+            <small>
+              {fileService.pageOnly
+                ? "Shared page"
+                : fileService.active?.joined
+                  ? "Shared workspace"
+                  : "My workspace"}
+            </small>
+          </span>
+          {!fileService.pageOnly && <Icon name="settings" />}
+        </button>
+        {!fileService.pageOnly && <WorkspaceMenu settings />}
+      </footer>
+    </nav>
   );
 }

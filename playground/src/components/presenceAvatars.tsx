@@ -1,69 +1,99 @@
-import { usePresence, type Peer } from "../utils/usePresence";
+import { useState } from "react";
+import { fileService } from "../services/fileService";
+import { Icon } from "./icon";
+import { usePresence } from "../utils/usePresence";
 import { getIdentity, colorForUser } from "../utils/identity";
 import type { PlaygroundProvider } from "../utils/providers";
 
-const MAX_VISIBLE = 4;
-
-function Avatar({
-  label,
-  color,
-  title,
-  dot,
+export function PresenceAvatars({
+  provider,
+  online,
 }: {
-  label: string;
-  color: string;
-  title: string;
-  dot?: "green";
+  provider: PlaygroundProvider | null;
+  online: boolean;
 }) {
-  return (
-    <div
-      className="relative w-8 h-8 rounded-full border-2 border-white dark:border-gray-950 flex items-center justify-center text-xs font-semibold text-white shrink-0 select-none"
-      style={{ backgroundColor: color, animation: "avatar-pop 0.2s ease-out" }}
-      title={title}
-    >
-      {label}
-      {dot && (
-        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-green-500 border-2 border-white dark:border-gray-950" />
-      )}
-    </div>
-  );
-}
-
-function OverflowBubble({ count }: { count: number }) {
-  return (
-    <div
-      className="w-8 h-8 rounded-full border-2 border-white dark:border-gray-950 bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs font-semibold text-gray-600 dark:text-gray-300 shrink-0 select-none"
-      title={`${count} more peer${count > 1 ? "s" : ""}`}
-    >
-      +{count}
-    </div>
-  );
-}
-
-export function PresenceAvatars({ provider }: { provider: PlaygroundProvider | null }) {
   const peers = usePresence(provider);
-  const identity = getIdentity();
-
-  const visible = peers.slice(0, MAX_VISIBLE - 1);
-  const overflow = peers.length - visible.length;
-
+  const self = getIdentity().name;
+  const [switching, setSwitching] = useState(false);
+  const choices = [...new Set([fileService.previousUser, "Maya", "Alex"])].filter(
+    (name): name is string => !!name && name !== self,
+  );
+  function switchTo(name: string) {
+    if (provider) void fileService.switchUser(provider.document, name);
+  }
+  const names = [...new Set([self, ...(online ? peers.map((p) => p.userId) : [])])];
+  const avatar = (name: string) => (
+    <span className="monogram" style={{ background: colorForUser(name) }}>
+      {name[0]?.toUpperCase()}
+    </span>
+  );
   return (
-    <div className="flex items-center -space-x-2">
-      <Avatar
-        label={identity.name.charAt(0).toUpperCase()}
-        color={identity.color}
-        title={`You (${identity.name})`}
-        dot="green"
-      />
-      {visible.map((peer: Peer) => (
-        <Avatar
-          key={peer.awarenessId}
-          label={peer.userId.charAt(0).toUpperCase()}
-          color={colorForUser(peer.userId)}
-          title={peer.userId}
-        />
-      ))}
-      {overflow > 0 && <OverflowBubble count={overflow} />}
-    </div>
+    <>
+      <button
+        className="avatars"
+        popoverTarget="people"
+        title="People on this page"
+        aria-label="People on this page"
+        onClick={() => setSwitching(false)}
+      >
+        {names.slice(0, 3).map((name, i) => (
+          <span key={i} title={name}>
+            {avatar(name)}
+          </span>
+        ))}
+        {names.length > 3 && <span>+{names.length - 3}</span>}
+      </button>
+      <div popover="auto" id="people" className="tool-menu">
+        {switching ? (
+          <>
+            <strong>Switch user</strong>
+            <p>Stay on this page as another author in this tab.</p>
+            {choices.map((name) => (
+              <button key={name} onClick={() => switchTo(name)}>
+                {avatar(name)}
+                <span className="truncate">{name}</span>
+              </button>
+            ))}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                switchTo(String(new FormData(e.currentTarget).get("name")));
+              }}
+            >
+              <input
+                name="name"
+                aria-label="Custom user name"
+                placeholder="Another name"
+                required
+                maxLength={60}
+                pattern=".*\S.*"
+              />
+              <div>
+                <button type="button" onClick={() => setSwitching(false)}>
+                  Cancel
+                </button>
+                <button type="submit">Switch</button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <>
+            <strong>On this page</strong>
+            <button disabled={!provider} onClick={() => setSwitching(true)}>
+              {avatar(self)}
+              <span className="truncate">{self} (you)</span>
+              <small>Switch user</small>
+              <Icon name="chevron" />
+            </button>
+            {names.slice(1).map((name) => (
+              <div key={name}>
+                {avatar(name)}
+                <span className="truncate">{name}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </>
   );
 }
