@@ -6,11 +6,7 @@ import type { Session } from "./session";
 export type DocumentUnloadReason = "cleanup" | "delete" | "dispose";
 
 export type ClientDisconnectReason =
-  | "abort"
-  | "stream-ended"
-  | "manual"
-  | "error"
-  | "server-shutdown";
+  "abort" | "stream-ended" | "manual" | "error" | "replaced" | "server-shutdown";
 
 export type ClientMessageDirection = "in" | "out";
 

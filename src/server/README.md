@@ -342,6 +342,11 @@ connection wires up both an `abortSignal` listener and a stream-ended `finally`,
 of which may call `disconnectClient` for the same client. Calls for an unknown or
 already-disconnected client are no-ops.
 
+Registering a new client with an active ID closes the previous transport with
+reason `replaced`. Pass the client instance to `disconnectClient` in asynchronous
+cleanup so a late callback cannot disconnect its replacement. Server disposal
+closes active connections with reason `server-shutdown` and prevents new ones.
+
 ### Server Lifecycle
 
 ```typescript
@@ -683,7 +688,7 @@ server.on("client-connect", (data) => {
 // Emitted when a client disconnects
 server.on("client-disconnect", (data) => {
   console.log("Client disconnected:", data.clientId);
-  console.log("Reason:", data.reason); // "abort" | "stream-ended" | "manual" | "error"
+  console.log("Reason:", data.reason); // "abort" | "stream-ended" | "manual" | "error" | "replaced" | "server-shutdown"
 });
 
 // Emitted for all client messages (for metrics/webhooks)

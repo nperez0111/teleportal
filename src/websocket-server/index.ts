@@ -263,7 +263,7 @@ export function getWebsocketHandlers<T extends ServerContext>({
         // onDisconnect hook failure must not prevent cleanup
       }
       try {
-        server.disconnectClient(peer.id);
+        server.disconnectClient(peer.context.client as unknown as Client<T>);
       } catch {
         // no-op
       }

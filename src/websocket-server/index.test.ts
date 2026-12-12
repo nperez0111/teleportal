@@ -45,15 +45,15 @@ describe("getWebsocketHandlers with a hibernation-woken peer", () => {
 describe("getWebsocketHandlers connection lifecycle", () => {
   function makeMockServer() {
     const created: any[] = [];
-    const disconnected: string[] = [];
+    const disconnected: { id: string }[] = [];
     const server = {
       createClient: async ({ id }: { id: string }) => {
         const client = { id, send: () => {} };
         created.push(client);
         return client;
       },
-      disconnectClient: (id: string) => {
-        disconnected.push(id);
+      disconnectClient: (client: { id: string }) => {
+        disconnected.push(client);
       },
     } as any;
     return { server, created, disconnected };
@@ -136,7 +136,8 @@ describe("getWebsocketHandlers connection lifecycle", () => {
     await hooks.close!(peer as any, {} as any);
 
     expect(disconnectHookRan).toBe(true);
-    expect(disconnected).toContain("peer-3");
+    expect(disconnected).toHaveLength(1);
+    expect(disconnected[0]).toBe(peer.context.client);
   });
 
   it("closes the peer when createClient fails during open", async () => {

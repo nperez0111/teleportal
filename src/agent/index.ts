@@ -58,6 +58,7 @@ export interface CreateAgentOptions<R extends RpcExtensionMap = {}> {
  * });
  * await agent.synced;
  * agent.doc.getText("content").insert(0, "hello from the server");
+ * await agent.flush();
  * agent.destroy();
  * ```
  */
@@ -82,6 +83,7 @@ export async function createAgent<R extends RpcExtensionMap = {}>(
   // Resources created before sync completes. If any step throws we must tear
   // the connection down or we leak the client's background consume loop.
   let connection: DirectConnection | undefined;
+  let provider: Provider<Transport<ClientContext, DefaultTransportProperties>, R> | undefined;
   try {
     connection = new DirectConnection({
       transports: [serverTransport(server, { id: clientId, context: options.context })],
@@ -95,17 +97,15 @@ export async function createAgent<R extends RpcExtensionMap = {}>(
     // connection itself — establish the in-process link first.
     await connection.connect();
 
-    const provider = await Provider.create<Transport<ClientContext, DefaultTransportProperties>, R>(
-      {
-        connection,
-        document: options.document,
-        encryptionKey: options.encryptionKey,
-        // Server processes have no IndexedDB, and the document is already
-        // durable in the server's own storage — never persist offline.
-        enableOfflinePersistence: false,
-        rpc: options.rpc,
-      },
-    );
+    provider = await Provider.create<Transport<ClientContext, DefaultTransportProperties>, R>({
+      connection,
+      document: options.document,
+      encryptionKey: options.encryptionKey,
+      // Server processes have no IndexedDB, and the document is already
+      // durable in the server's own storage — never persist offline.
+      enableOfflinePersistence: false,
+      rpc: options.rpc,
+    });
 
     await provider.synced;
 
@@ -116,7 +116,8 @@ export async function createAgent<R extends RpcExtensionMap = {}>(
     wideEvent.error = error;
     // Tear down the partially-created agent so we don't leak the client's
     // background consume loop. destroy() is safe on a half-open connection.
-    connection?.destroy();
+    if (provider) provider.destroy();
+    else connection?.destroy();
     throw error;
   } finally {
     wideEvent.duration_ms = Date.now() - startTime;

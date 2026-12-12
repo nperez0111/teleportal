@@ -34,6 +34,7 @@ await agent.synced;
 const text = agent.doc.getText("content");
 text.insert(0, "Hello, collaborative world!");
 
+await agent.flush();
 agent.destroy();
 ```
 
@@ -73,8 +74,9 @@ throws; encryption is never silently skipped.
 - `options.encryptionKey` — `CryptoKey | false | KeyResolver` (required).
 - `options.rpc` — optional typed RPC extension map, exposed as `agent.rpc.*`.
 
-Offline (IndexedDB) persistence is always disabled: server processes have no
-IndexedDB and the document is already durable in the server's storage.
+Agents rely on the server's configured storage and disable IndexedDB persistence.
+Give each concurrent agent a unique client ID. Reusing an active ID disconnects
+the earlier agent and stops its automatic retries.
 
 **Returns:** `Promise<Provider>` — a fully-synced provider. Dispose it with
 `provider.destroy()` (or `using` / `Symbol.dispose`).
@@ -98,7 +100,7 @@ together in-process, or to build a custom server-side `Provider`.
 
 ## Lifecycle & cleanup
 
-- **Success:** call `agent.destroy()`. As a `Provider`, this closes the
+- **Success:** await `agent.flush()` after the final edit, then call `agent.destroy()`. As a `Provider`, this closes the
   connection (which disconnects the client and ends its consume loop), destroys
   the `Y.Doc`, and best-effort unannounces presence.
 - **Failure (any step during setup throws):** `createAgent` tears down the

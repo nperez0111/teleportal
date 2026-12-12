@@ -56,6 +56,27 @@ describe("serverTransport", () => {
     });
   });
 
+  it("isolates a replacement from the old transport's close", async () => {
+    const old = serverTransport(server, { context: ctx() });
+    const next = serverTransport(server, { context: ctx() });
+    const oldCtx = makeConnectCtx();
+    const nextCtx = makeConnectCtx();
+    await old.connect(oldCtx);
+    await next.connect(nextCtx);
+    await old.close();
+    expect(nextCtx.closes).toHaveLength(0);
+    expect(oldCtx.closes).toHaveLength(1);
+    expect(server.disconnectClient(ctx().clientId)).toBe(true);
+    expect(nextCtx.closes).toHaveLength(1);
+    await server[Symbol.asyncDispose]();
+  });
+
+  it("refuses a new connection after shutdown", async () => {
+    const transport = serverTransport(server, { context: ctx() });
+    await server[Symbol.asyncDispose]();
+    await expect(transport.connect(makeConnectCtx())).rejects.toThrow("disposed");
+  });
+
   it("stamps authenticated context while preserving message identity", async () => {
     const transport = serverTransport(server, {
       context: ctx({ clientId: "auth-client", userId: "auth-user", room: "auth-room" }),

@@ -63,10 +63,12 @@ createAgent(server, {
   document: "ABC-123",
   context: { clientId: "ajfkldsjklfdbc", userId: "test", room: "room1" },
   encryptionKey: false,
-}).then((agent) => {
+}).then(async (agent) => {
   agent.doc.getText("TEST").insert(0, "whoaaAoh");
   console.log(agent.doc.getText("TEST").toJSON());
-  setTimeout(() => {
+  try {
+    await agent.flush();
+  } finally {
     agent.destroy();
-  });
+  }
 });

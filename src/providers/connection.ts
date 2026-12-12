@@ -633,8 +633,9 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
           this.#doTokenRefresh("reactive");
         }
       },
-      onClose: (_error?) => {
-        if (attemptId !== this.#connectionAttemptId) return;
+      onClose: (_error, options) => {
+        if (attemptId !== this.#connectionAttemptId || this.destroyed) return;
+        if (options?.permanent) this.#connectionIntent = "manual";
         this.#activeTransport = null;
         this.#setState({ type: "disconnected" });
       },

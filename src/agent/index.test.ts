@@ -52,6 +52,31 @@ describe("createAgent", () => {
     await pubSub[Symbol.asyncDispose]();
   });
 
+  it("does not schedule an automatic reconnect after server shutdown", async () => {
+    using agent = await createAgent(server, {
+      document: "shutdown",
+      context: ctx(),
+      encryptionKey: false,
+    });
+    const retries: string[] = [];
+    agent.connection.on("diagnostic", (event) => {
+      if (event.type === "reconnect-scheduled") retries.push(event.type);
+    });
+    await server[Symbol.asyncDispose]();
+    expect(agent.connection.state.type).toBe("disconnected");
+    expect(retries).toEqual([]);
+  });
+
+  it("preserves a final edit flushed before destroying the agent", async () => {
+    const options = { document: "final-edit", context: ctx(), encryptionKey: false as const };
+    const agent = await createAgent(server, options);
+    agent.doc.getText("body").insert(0, "hello");
+    await agent.flush();
+    agent.destroy();
+    using reader = await createAgent(server, options);
+    expect(reader.doc.getText("body").toString()).toBe("hello");
+  });
+
   it("returns a synced Provider with doc and awareness", async () => {
     const agent = await createAgent(server, {
       document: "test-doc",
