@@ -217,7 +217,7 @@ pre {
 .sheet-heading button {
   color: var(--accent);
 }
-:is(.live-body, .writing) > .bn-container {
+.sheet :is(.live-body, .writing) > .bn-container {
   min-height: 0;
   flex: 1;
   --bn-colors-editor-background: var(--paper);
