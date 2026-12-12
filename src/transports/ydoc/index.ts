@@ -119,11 +119,20 @@ export function getYDocSource<Context extends ClientContext>({
     ydoc: Y.Doc;
     awareness: Awareness;
     handler: YDocSourceHandler;
-    drainPendingUpdates: () => Promise<void>;
+    drainPendingUpdates: (signal?: AbortSignal) => Promise<void>;
   }
 > {
-  const channel = createChannel<Message<Context> | (() => void)>();
+  // Numeric markers acknowledge a drain only after the consumer processes its batch.
+  const channel = createChannel<Message<Context> | number>();
+  const drains = new Map<number, PromiseWithResolvers<void>>();
+  let nextDrain = 0;
   let isDestroyed = false;
+
+  function stopDraining() {
+    isDestroyed = true;
+    for (const drain of drains.values()) drain.reject(new Error("Y.Doc source closed"));
+    drains.clear();
+  }
 
   let pendingUpdates: UpdateV2[] = [];
   let batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -137,12 +146,61 @@ export function getYDocSource<Context extends ClientContext>({
 
   // Start encryption concurrently but release each result in Y.js clock order.
   let sends = Promise.resolve();
-  let failure: { error: unknown } | undefined;
+  // Hold successful messages behind a failed edit. Only retry failed encodings:
+  // a successful handler may already have accumulated an encrypted sidecar.
+  type Held = VersionedUpdate | Message<Context>;
+  let failure: { error: unknown; reported: boolean; held: Held[] } | undefined;
+
   function enqueue(update: VersionedUpdate) {
     // Observe rejections immediately, even when an earlier update is still pending.
-    sends = Promise.allSettled([sends, handler.onUpdate(update)]).then(([, result]) => {
-      if (result.status === "fulfilled") channel.trySend(result.value);
-      else failure ??= { error: result.reason };
+    const encoded = Promise.try(() => handler.onUpdate(update));
+    sends = Promise.allSettled([sends, encoded]).then(([, result]) => {
+      if (result.status === "rejected") {
+        failure ??= { error: result.reason, reported: false, held: [] };
+        failure.held.push(update);
+      } else if (failure) failure.held.push(result.value);
+      else channel.trySend(result.value);
+    });
+  }
+
+  async function retryHeld(held: Held[]) {
+    for (const [index, item] of held.entries()) {
+      if (isDestroyed) return;
+      try {
+        channel.trySend("version" in item ? await handler.onUpdate(item) : item);
+      } catch (error) {
+        failure = { error, reported: false, held: held.slice(index) };
+        return;
+      }
+    }
+    failure = undefined;
+  }
+
+  function drainPendingUpdates(signal?: AbortSignal) {
+    if (isDestroyed) return Promise.reject(new Error("Y.Doc source closed"));
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    flushBatch();
+    const id = nextDrain++;
+    const drain = Promise.withResolvers<void>();
+    drains.set(id, drain);
+    const abort = () => drain.reject(signal?.reason);
+    signal?.addEventListener("abort", abort, { once: true });
+    // Concurrent drains observe the same attempt. A later drain may retry it.
+    const retry = failure?.reported ? failure : undefined;
+    sends = sends.then(async () => {
+      if (isDestroyed || signal?.aborted) return;
+      if (retry && retry === failure) await retryHeld(retry.held);
+      if (isDestroyed || signal?.aborted) return;
+      if (failure) {
+        failure.reported = true;
+        drain.reject(failure.error);
+      } else {
+        channel.send(id);
+      }
+    });
+    return drain.promise.finally(() => {
+      drains.delete(id);
+      signal?.removeEventListener("abort", abort);
     });
   }
 
@@ -183,7 +241,7 @@ export function getYDocSource<Context extends ClientContext>({
   // Shared teardown for both ydoc and awareness `destroy` events.
   async function shutdown() {
     if (isDestroyed) return;
-    isDestroyed = true;
+    stopDraining();
     flushBatch();
     await sends;
     if (handler.destroy) await handler.destroy();
@@ -212,18 +270,18 @@ export function getYDocSource<Context extends ClientContext>({
     try {
       for await (const batch of channel) {
         // Resume after yield only once the consumer has processed the batch.
-        if (batch.every((item) => typeof item !== "function")) {
+        if (batch.every((item) => typeof item !== "number")) {
           yield batch;
           continue;
         }
-        const messages = batch.filter((item) => typeof item !== "function");
+        const messages = batch.filter((item) => typeof item !== "number");
         if (messages.length) yield messages;
         for (const item of batch) {
-          if (typeof item === "function") item();
+          if (typeof item === "number") drains.get(item)?.resolve();
         }
       }
     } finally {
-      isDestroyed = true;
+      stopDraining();
       clearBatchTimer();
       pendingUpdates = [];
       ydoc.off("update", onUpdate);
@@ -238,17 +296,7 @@ export function getYDocSource<Context extends ClientContext>({
     ydoc,
     awareness,
     handler,
-    async drainPendingUpdates() {
-      flushBatch();
-      await sends;
-      if (failure) {
-        const { error } = failure;
-        failure = undefined;
-        throw error;
-      }
-      // Enqueuing is insufficient: the provider may still be reading an earlier batch.
-      if (!isDestroyed) await new Promise<void>((resolve) => channel.send(resolve));
-    },
+    drainPendingUpdates,
     source: sourceWithCleanup(),
   };
 }
@@ -469,7 +517,7 @@ export function getYTransportFromYDoc<Context extends ClientContext>({
     awareness: Awareness;
     synced: Promise<void>;
     handler: Pick<YDocSourceHandler, "start">;
-    drainPendingUpdates: () => Promise<void>;
+    drainPendingUpdates: (signal?: AbortSignal) => Promise<void>;
   }
 > {
   return compose(

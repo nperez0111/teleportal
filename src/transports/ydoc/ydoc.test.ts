@@ -6,6 +6,7 @@ import { DocMessage, type VersionedUpdate } from "teleportal";
 import {
   decodeContentEncryptedPayload,
   encodeContentEncryptedPayload,
+  type EncryptedUpdatePayload,
 } from "teleportal/protocol/encryption";
 import { withPassthrough } from "../passthrough";
 import { getYDocSink, getYDocSource, getYTransportFromYDoc } from ".";
@@ -54,6 +55,91 @@ describe("ydoc source", () => {
     doc.destroy();
     expect(received).toEqual(started);
   });
+
+  it("rejects all drains on encryption failure and retries before releasing later updates", async () => {
+    const doc = new Y.Doc();
+    const source = getYDocSource({ document: "test", ydoc: doc });
+    const encode = source.handler.onUpdate;
+    let broken = true;
+    let calls = 0;
+    source.handler.onUpdate = async (update) => {
+      calls++;
+      if (broken && calls !== 2) throw new Error("crypto failed");
+      return encode(update);
+    };
+    const receiver = new Y.Doc();
+    const received: string[] = [];
+    const consumer = (async () => {
+      for await (const batch of source.source) {
+        for (const msg of batch) {
+          if (msg.type !== "doc" || msg.payload.type !== "update") continue;
+          const decoded = decodeContentEncryptedPayload(
+            msg.payload.update.data as EncryptedUpdatePayload,
+          );
+          Y.applyUpdateV2(receiver, decoded.structureUpdate);
+          received.push(receiver.getText().toString());
+        }
+      }
+    })();
+    try {
+      doc.getText().insert(0, "a");
+      doc.getText().insert(1, "b");
+      const drains = await Promise.allSettled([
+        source.drainPendingUpdates(),
+        source.drainPendingUpdates(),
+      ]);
+      expect(drains.map((d) => d.status)).toEqual(["rejected", "rejected"]);
+      await expect(source.drainPendingUpdates()).rejects.toThrow("crypto failed");
+      expect(received).toEqual([]);
+      broken = false;
+      await source.drainPendingUpdates();
+      expect(received).toEqual(["a", "ab"]);
+      expect(calls).toBe(4);
+    } finally {
+      doc.destroy();
+      await consumer;
+      receiver.destroy();
+    }
+  });
+
+  it("cancels a drain without discarding the pending edit", async () => {
+    const doc = new Y.Doc();
+    const source = getYDocSource({ document: "test", ydoc: doc });
+    const controller = new AbortController();
+    doc.getText().insert(0, "a");
+    const drain = source.drainPendingUpdates(controller.signal);
+    controller.abort(new Error("flush cancelled"));
+    let received = 0;
+    const consumer = (async () => {
+      for await (const batch of source.source) received += batch.length;
+    })();
+    try {
+      await expect(drain).rejects.toThrow("flush cancelled");
+      await source.drainPendingUpdates();
+      expect(received).toBe(1);
+    } finally {
+      doc.destroy();
+      await consumer;
+    }
+  });
+
+  for (const event of ["iterator return", "document destruction"]) {
+    it(`rejects outstanding drains on ${event}`, async () => {
+      const doc = new Y.Doc();
+      const source = getYDocSource({ document: "test", ydoc: doc });
+      const iterator = source.source[Symbol.asyncIterator]();
+      doc.getText().insert(0, "a");
+      await iterator.next();
+      const drain = source.drainPendingUpdates();
+      await Promise.resolve();
+      if (event === "iterator return") await iterator.return?.();
+      else doc.destroy();
+      await expect(drain).rejects.toThrow("closed");
+      await expect(source.drainPendingUpdates()).rejects.toThrow("closed");
+      await iterator.return?.();
+      doc.destroy();
+    });
+  }
 
   it("can read a doc's updates", async () => {
     const doc = new Y.Doc();
