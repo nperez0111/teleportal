@@ -93,6 +93,17 @@ export class ConnectionWorkerManager {
   }
 
   #handleUpstream(msg: UpstreamMessage, portState: PortState): void {
+    // A suspended tab can outlive its pooled connection. Reattach before
+    // dispatch so even the first RPC or edit after wake reaches the worker.
+    if (
+      !portState.managedConnection &&
+      portState.options &&
+      msg.type !== "destroy" &&
+      msg.type !== "init"
+    ) {
+      portState.lastHeartbeat = Date.now();
+      this.#handleInit(portState.options, portState.tabId, portState);
+    }
     switch (msg.type) {
       case "init":
         this.#handleInit(msg.options, msg.tabId, portState);
@@ -288,6 +299,7 @@ export class ConnectionWorkerManager {
   #handleInit(options: SerializedConnectionOptions, tabId: string, portState: PortState): void {
     const key = this.#getConnectionKey(options);
     portState.tabId = tabId;
+    portState.options = options;
 
     let managed = this.#connections.get(key);
     if (managed) {
@@ -323,6 +335,7 @@ export class ConnectionWorkerManager {
 
     managed.addPort(portState);
     portState.managedConnection = managed;
+    managed.reconcileOnlineState();
 
     portState.post({ type: "ready", state: managed.connection.state });
     portState.postProperties(managed.connection);
@@ -341,11 +354,10 @@ export class ConnectionWorkerManager {
    * combination.
    */
   #releasePort(portState: PortState): void {
-    if (portState.released) return;
-    portState.released = true;
-    for (const controller of portState.flushes.values()) controller.abort();
     const conn = portState.managedConnection;
     if (!conn) return;
+    portState.managedConnection = null;
+    for (const controller of portState.flushes.values()) controller.abort();
     this.#sendPendingUnannounces(portState, conn);
     conn.removePort(portState);
     if (conn.portCount === 0) {
@@ -378,8 +390,17 @@ export class ConnectionWorkerManager {
     const now = Date.now();
     for (const managed of this.#connections.values()) {
       for (const port of managed.getStalePorts(now, this.#stalePortThresholdMs)) {
+        // Missing heartbeats do not prove the tab is gone. Release presence
+        // and the pool slot, but keep the channel usable if the tab wakes.
+        if (port.options) {
+          port.options = {
+            ...port.options,
+            connect: managed.connection.state.type !== "disconnected",
+          };
+        }
         this.#releasePort(port);
-        port.port.close();
+        // Force a fresh sync even if a sibling keeps the transport connected.
+        port.post({ type: "state-update", state: { type: "disconnected" } });
       }
     }
   }
@@ -407,8 +428,7 @@ class PortState {
    * (custom WorkerConnection without startHeartbeat) is never reaped.
    */
   lastHeartbeat: number | null = null;
-  /** Set once the port's connection resources have been released. */
-  released = false;
+  options: SerializedConnectionOptions | null = null;
 
   constructor(port: MessagePort) {
     this.port = port;

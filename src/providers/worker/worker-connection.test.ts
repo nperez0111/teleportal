@@ -902,11 +902,42 @@ describe("WorkerConnection", () => {
     // The connection survives because port B is still attached.
     expect(manager.connectionCount).toBe(1);
 
+    // Resuming on a heartbeat must trigger a new sync even though the
+    // underlying connection never went offline.
+    expect(connA.state.type).toBe("disconnected");
+    const resumed = connA.connected;
+    channelA.port2.postMessage({ type: "heartbeat" });
+    await resumed;
+    expect(manager.getConnection("default::")).toBe(directConn);
+    await connA.destroy();
     await connB.destroy();
     await tick(SHORT_GRACE_MS * 3);
   });
 
   describe("heartbeat liveness", () => {
+    it("reconnects a suspended tab after the sweep and grace period", async () => {
+      const manager = new ConnectionWorkerManager(() => [createMemoryTransportPair()[0]], {
+        gracePeriodMs: SHORT_GRACE_MS,
+        stalePortCheckMs: 1,
+        stalePortThresholdMs: 1,
+      });
+      const channel = new MessageChannel();
+      manager.addPort(channel.port1);
+      const conn = new WorkerConnection(channel.port2);
+      cleanup.push(() => {
+        void conn.destroy();
+        channel.port1.close();
+      });
+      conn.init({ token: "author" }, "sleepy-tab");
+      await conn.connected;
+      channel.port2.postMessage({ type: "heartbeat" });
+      await until(() => manager.connectionCount === 0);
+
+      await conn.connect();
+      expect(manager.getConnection("default::author")).toBeDefined();
+      expect(conn.state.type).toBe("connected");
+    });
+
     async function until(cond: () => boolean, timeoutMs = 500) {
       const start = Date.now();
       while (!cond()) {

@@ -67,11 +67,11 @@ export function useConnectionState(provider: PlaygroundProvider | null): Connect
   const toggle = useCallback(() => {
     if (!provider) return;
     const conn = provider.connection;
-    if (conn.state.type === "connected" || conn.state.type === "connecting") {
-      conn.disconnect();
-    } else {
-      conn.connect();
-    }
+    const disconnect = conn.state.type === "connected" || conn.state.type === "connecting";
+    const action = disconnect ? conn.disconnect() : conn.connect();
+    action.catch((error) => {
+      console.error(`Failed to ${disconnect ? "disconnect" : "reconnect"}:`, error);
+    });
   }, [provider]);
 
   if (!provider) return DEFAULT;
