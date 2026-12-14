@@ -915,6 +915,35 @@ describe("WorkerConnection", () => {
   });
 
   describe("heartbeat liveness", () => {
+    it("refreshes an expired token before a worker reconnect reaches the transport", async () => {
+      const [transport] = createMemoryTransportPair();
+      const connect = spyOn(transport, "connect");
+      const expired = `header.${btoa(JSON.stringify({ exp: 1 }))}.signature`;
+      let online = false;
+      const manager = new ConnectionWorkerManager(() => [transport], {
+        gracePeriodMs: SHORT_GRACE_MS,
+        onTokenExpired: async (token) => {
+          expect(token).toBe(expired);
+          if (!online) throw new Error("Offline");
+          return "fresh";
+        },
+      });
+      const channel = new MessageChannel();
+      manager.addPort(channel.port1);
+      const conn = new WorkerConnection(channel.port2);
+      cleanup.push(() => {
+        void conn.destroy();
+        channel.port1.close();
+        connect.mockRestore();
+      });
+      conn.init({ connect: false, token: expired, initialReconnectDelay: 10000 }, "sleepy-tab");
+      await expect(conn.connect()).rejects.toThrow("Failed to refresh token: Offline");
+      expect(connect).not.toHaveBeenCalled();
+      online = true;
+      await conn.connect();
+      expect(connect.mock.calls.map(([ctx]) => ctx.token)).toEqual(["fresh"]);
+    });
+
     it("reconnects a suspended tab after the sweep and grace period", async () => {
       const manager = new ConnectionWorkerManager(() => [createMemoryTransportPair()[0]], {
         gracePeriodMs: SHORT_GRACE_MS,

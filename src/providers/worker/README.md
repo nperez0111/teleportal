@@ -255,6 +255,7 @@ const connection = createConnection({
 | ---------------------- | --------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gracePeriodMs`        | `number`              | 5000        | How long to keep a connection alive after the last tab disconnects.                                                                                      |
 | `getConnectionKey`     | `(options) => string` | URL + token | Custom function to determine which tabs share a connection.                                                                                              |
+| `onTokenExpired`       | `(token: string) => Promise<string>` | - | Refresh the pooled connection's token in the worker. Configure this here because callbacks passed to `createConnection` only run in direct mode. |
 | `stalePortCheckMs`     | `number`              | 60000       | How often (ms) the manager checks for ports whose tab-side heartbeat has stopped. Fallback for browsers without the MessagePort `close` event.           |
 | `stalePortThresholdMs` | `number`              | 300000      | A port that has heartbeated before is considered stale when its last heartbeat is older than this (ms). Must exceed browser hidden-tab timer throttling. |
 

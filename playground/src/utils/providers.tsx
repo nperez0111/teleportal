@@ -19,6 +19,7 @@ const fileCache = new IdbFileCache();
 import { ClientContext, Transport } from "teleportal";
 import { EncryptionClient } from "../../../src/transports/encrypted/client";
 import { getIdentity } from "./identity";
+import { fetchToken, refreshToken } from "./token";
 import { createConnection } from "teleportal/providers/worker";
 
 /**
@@ -39,16 +40,6 @@ export type PlaygroundProvider = Provider<
   Transport<ClientContext, DefaultTransportProperties & { handler?: EncryptionClient }>,
   PlaygroundRpcExtensions
 >;
-
-async function fetchToken(userId: string): Promise<string> {
-  const res = await fetch("/api/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-  const { token } = await res.json();
-  return token;
-}
 
 class ProviderManager {
   private static instance: ProviderManager | null = null;
@@ -76,7 +67,7 @@ class ProviderManager {
               ? undefined
               : "/worker.js",
             url: `${window.location.protocol}//${window.location.host}/`,
-            token: { token },
+            token: { token, onTokenExpired: refreshToken },
             transports: [websocketTransport({ timeout: 5000 }), httpTransport()],
           }),
         )

@@ -121,6 +121,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
   #tokenOptions?: TokenOptions;
   #tokenRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   #tokenRefreshInProgress = false;
+  #pendingToken: Promise<void> | null = null;
 
   // Connection intent
   #connectionIntent: "auto" | "manual" | "destroyed" = "auto";
@@ -622,6 +623,27 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       if (this.destroyed) return;
 
       this.#setState({ type: "connecting", transport: transport.name });
+
+      // Offline or suspended clients can miss the scheduled refresh. A
+      // rejected handshake never delivers an auth-message to refresh on.
+      if (
+        this.#token &&
+        this.#tokenOptions?.onTokenExpired &&
+        (getTokenExpiry(this.#token) ?? Infinity) <= Date.now()
+      ) {
+        try {
+          await this.#renewToken("scheduled");
+        } catch (cause) {
+          if (currentAttemptId === this.#connectionAttemptId) {
+            const error = new TokenRefreshError(cause);
+            this.call("diagnostic", { type: "token-refresh-error", error: error.message });
+            this.#handleConnectionError(error);
+          }
+          return;
+        }
+        if (currentAttemptId !== this.#connectionAttemptId || !this.#shouldAttemptConnection())
+          return;
+      }
 
       try {
         await this.#connectTransport(transport, currentAttemptId);
@@ -1261,6 +1283,24 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
     }, refreshAt);
   }
 
+  async #renewToken(reason: "scheduled" | "reactive") {
+    if (!this.#tokenOptions?.onTokenExpired || !this.#token) return;
+    if (this.#pendingToken) return this.#pendingToken;
+    this.#pendingToken = this.#tokenOptions.onTokenExpired(this.#token).then((newToken) => {
+      if (!newToken || (getTokenExpiry(newToken) ?? Infinity) <= Date.now()) {
+        throw new Error("Token refresh returned an empty or expired token");
+      }
+      this.#token = newToken;
+      this.#tokenOptions = { ...this.#tokenOptions, token: newToken };
+      this.call("diagnostic", { type: "token-refresh", reason });
+    });
+    try {
+      await this.#pendingToken;
+    } finally {
+      this.#pendingToken = null;
+    }
+  }
+
   async #doTokenRefresh(reason: "scheduled" | "reactive") {
     if (!this.#tokenOptions?.onTokenExpired || !this.#token) return;
     // Coalesce concurrent refreshes. The reactive path fires once per
@@ -1272,10 +1312,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
     this.#tokenRefreshInProgress = true;
 
     try {
-      const newToken = await this.#tokenOptions.onTokenExpired(this.#token);
-      this.#token = newToken;
-      this.#tokenOptions = { ...this.#tokenOptions, token: newToken };
-      this.call("diagnostic", { type: "token-refresh", reason });
+      await this.#renewToken(reason);
 
       // Reconnect with new token
       await this.#closeActiveTransport();

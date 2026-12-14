@@ -1,6 +1,6 @@
 import { decodeMessage } from "teleportal/protocol";
 import { PresenceMessage, type BinaryMessage, type Message } from "teleportal";
-import type { ConnectionTransport } from "../transports/types";
+import type { ConnectionTransport, TokenOptions } from "../transports/types";
 import { DirectConnection } from "../connection";
 import { RpcClient } from "../rpc-client";
 import {
@@ -28,6 +28,8 @@ const defaultConnectionKey = (options: SerializedConnectionOptions): string =>
   `${options.url ?? "default"}::${options.token ?? ""}`;
 
 export interface ConnectionWorkerManagerOptions {
+  /** Refresh credentials in the worker, where the pooled transport runs. */
+  onTokenExpired?: TokenOptions["onTokenExpired"];
   gracePeriodMs?: number;
   /**
    * How often (ms) the manager checks for ports whose tab-side heartbeat has
@@ -56,6 +58,7 @@ export interface ConnectionWorkerManagerOptions {
 }
 
 export class ConnectionWorkerManager {
+  #onTokenExpired: TokenOptions["onTokenExpired"];
   #connections = new Map<string, ManagedConnection>();
   #transportFactory: (desc: SerializedConnectionOptions) => ConnectionTransport[];
   #gracePeriodMs: number;
@@ -68,6 +71,7 @@ export class ConnectionWorkerManager {
     options?: ConnectionWorkerManagerOptions,
   ) {
     this.#transportFactory = transportFactory;
+    this.#onTokenExpired = options?.onTokenExpired;
     this.#gracePeriodMs = options?.gracePeriodMs ?? DEFAULT_GRACE_PERIOD_MS;
     this.#getConnectionKey = options?.getConnectionKey ?? defaultConnectionKey;
     this.#stalePortThresholdMs = options?.stalePortThresholdMs ?? DEFAULT_STALE_PORT_THRESHOLD_MS;
@@ -311,7 +315,9 @@ export class ConnectionWorkerManager {
       const connection = new DirectConnection({
         url: options.url,
         transports,
-        token: options.token ? { token: options.token } : undefined,
+        token: options.token
+          ? { token: options.token, onTokenExpired: this.#onTokenExpired }
+          : undefined,
         connect: options.connect ?? true,
         maxReconnectAttempts: options.maxReconnectAttempts,
         initialReconnectDelay: options.initialReconnectDelay,
