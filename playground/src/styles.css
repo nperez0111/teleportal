@@ -220,9 +220,9 @@ pre {
 .sheet :is(.live-body, .writing) > .bn-container {
   min-height: 0;
   flex: 1;
-  --bn-colors-editor-background: var(--paper);
-  --bn-colors-editor-text: var(--ink);
-  --bn-font-family: Inter, sans-serif;
+  --bn-background-color-editor: var(--paper);
+  --bn-text-color-primary: var(--ink);
+  --bn-font-family-default: Inter, sans-serif;
   > .bn-editor {
     padding: 0 var(--end, 16px) 24px var(--inset);
     caret-color: var(--accent);
@@ -1354,18 +1354,18 @@ main {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  --bn-font-family: Inter, sans-serif;
-  --bn-colors-menu-background: var(--paper);
-  --bn-colors-menu-text: var(--ink);
-  --bn-colors-hovered-background: var(--hover);
-  --bn-colors-hovered-text: var(--ink);
+  --bn-font-family-default: Inter, sans-serif;
+  --bn-background-color-menu: var(--paper);
+  --bn-text-color-menu: var(--ink);
+  --bn-background-color-hovered: var(--hover);
+  --bn-text-color-hovered: var(--ink);
 }
 .sheet [data-floating-ui-focusable]:has(> .bn-thread) {
   padding-inline: 12px;
 }
 .sheet .bn-thread {
   background: var(--surface);
-  --bn-colors-menu-background: var(--surface);
+  --bn-background-color-menu: var(--surface);
 }
 .discussion .bn-threads-sidebar .bn-thread {
   width: 100%;

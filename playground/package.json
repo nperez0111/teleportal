@@ -16,11 +16,11 @@
     "build": "bun run build:worker && bun run build.ts --target browser"
   },
   "dependencies": {
-    "@blocknote/code-block": "0.57.1",
-    "@blocknote/core": "0.57.1",
-    "@blocknote/diagram-block": "0.57.1",
-    "@blocknote/mantine": "0.57.1",
-    "@blocknote/react": "0.57.1",
+    "@blocknote/code-block": "0.58.0",
+    "@blocknote/core": "0.58.0",
+    "@blocknote/diagram-block": "0.58.0",
+    "@blocknote/mantine": "0.58.0",
+    "@blocknote/react": "0.58.0",
     "@logtape/adaptor-pino": "2.2.3",
     "@logtape/logtape": "2.2.3",
     "@logtape/pretty": "2.2.3",
