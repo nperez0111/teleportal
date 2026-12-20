@@ -12,7 +12,7 @@ import { Aside } from "@astrojs/starlight/components";
 - Hosting the Teleportal `Server` inside a Durable Object, with WebSocket and HTTP/SSE clients sharing one instance
 - Every storage interface (documents, files, milestones, rate limits, key registry) implemented directly on Durable Object storage
 - Handling Durable Object hibernation without dropping client state
-- Deploying with `wrangler`, entirely offline-testable via `wrangler dev`
+- Testing offline with Miniflare and deploying with `wrangler`
 
 ## Architecture
 
@@ -129,16 +129,16 @@ This package never imports `crossws/adapters/cloudflare` itself, since that modu
 
 ## Local Development and Testing
 
-`wrangler dev` runs on `workerd` (the same runtime Cloudflare uses in production) fully offline -- no Cloudflare account needed, and Durable Object storage is emulated locally:
+Bun bundles the example and starts Miniflare, which runs the Worker on `workerd` with local Durable Object storage. You can run it offline without a Cloudflare account:
 
 ```bash
 cd examples/cloudflare
-bun run dev
+bun dev
 ```
 
 Open `http://localhost:8787` in two tabs and type -- edits sync between tabs through the Durable Object.
 
-Because `workerd` runs locally, you can write real integration tests that spawn `wrangler dev` as a subprocess and assert against actual sync behavior (WebSocket round-trips, SSE wire format, persistence across reconnects) instead of mocking the runtime. See [`examples/cloudflare/src/integration.test.ts`](https://github.com/nperez0111/teleportal/blob/main/examples/cloudflare/src/integration.test.ts) for the pattern.
+`bun test` starts an isolated `workerd` instance to check WebSocket round-trips, SSE wire format, and persistence across reconnects. See [`examples/cloudflare/src/integration.test.ts`](https://github.com/nperez0111/teleportal/blob/main/examples/cloudflare/src/integration.test.ts) for the pattern.
 
 ## Scaling Beyond One Instance
 

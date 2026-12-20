@@ -20,6 +20,32 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-      - run: bun install
+      - run: bun install --frozen-lockfile
+      - run: bun fmt --check
+      - run: bun lint
+      - run: bun check
+      - run: bun test --dots
       - run: bun run build
-      - run: bun run test
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: node scripts/check-node.mjs
+
+  playground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile --filter teleportal --filter playground
+      - run: docker build -t teleportal:demo .
+      - name: Smoke-test the compiled playground
+        run: |
+          docker run -d --name demo --read-only -p 127.0.0.1:3000:3000 teleportal:demo
+          trap 'docker logs demo; docker rm -f demo' EXIT
+          curl -fsS --retry 5 --retry-all-errors http://127.0.0.1:3000/health
+          docker exec demo /usr/local/bin/teleportal --healthcheck
+          bun run playground/check-compiled.ts

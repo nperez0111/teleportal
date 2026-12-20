@@ -66,17 +66,18 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack",
+    "build": "bun run build.ts",
     "build:demo": "cd ./playground && bun run build",
-    "lint": "bun fmt --check && vp lint && bun run test:types",
-    "lint:fix": "vp lint --fix && bun fmt && bun run test:types",
+    "compile:demo": "bun run build:demo --sourcemap=none && bun run playground/compile.ts",
+    "lint": "bun lint",
+    "lint:fix": "bun lint --fix && bun fmt && bun check",
     "prepack": "bun run build",
     "dev": "PORT=1235 bun run --watch ./playground/bun/server.ts",
     "dev:encrypted": "PORT=1234 bun run --watch ./playground/bun/encrypted-server.ts",
     "dev:postgres": "PORT=1237 bun run --watch ./playground/bun/postgres-server.ts",
-    "release": "bun run test && changelogen --release && npm publish && git push --follow-tags",
-    "test": "bun run test:types && vp lint && bun test --dots",
-    "test:types": "bun check src benchmarks guides vite.config.ts",
+    "release": "bun run test && bun run --bun changelogen --release && bun publish && git push --follow-tags",
+    "test": "bun fmt --check && bun lint && bun check && bun test --dots",
+    "test:types": "bun check",
     "bench": "bun test ./benchmarks/ --timeout 120000",
     "bench:storage": "bun test ./benchmarks/storage.bench.ts --timeout 120000",
     "bench:server": "bun test ./benchmarks/server.bench.ts --timeout 120000",
@@ -103,7 +104,7 @@
   "devDependencies": {
     "@nats-io/transport-node": "3.5.0",
     "@standard-schema/spec": "1.1.0",
-    "@types/bun": "1.4.5",
+    "@types/bun": "latest",
     "aws4fetch": "1.0.20",
     "bun-plugin-tailwind": "0.1.2",
     "changelogen": "0.6.2",
@@ -114,8 +115,7 @@
     "postgres": "4.3.0",
     "srvx": "1.0.10",
     "tinybench": "6.2.5",
-    "unstorage": "1.17.6",
-    "vite-plus": "1.10.0"
+    "unstorage": "1.17.6"
   },
   "peerDependencies": {
     "@nats-io/transport-node": "^3.2.0",
@@ -152,7 +152,6 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "bun@1.4.5",
   "msw": {
     "workerDirectory": [
       "public"

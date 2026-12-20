@@ -1,2 +1,8 @@
-node_modules
-dist
+.git
+**/node_modules
+**/dist
+**/dist-bin
+**/.worker-dist
+**/.wrangler
+**/.env*
+**/*.sqlite*

@@ -1,32 +1,27 @@
-# use the official Bun image
-# see all versions at https://hub.docker.com/r/oven/bun/tags
-FROM oven/bun:1-alpine AS base
-WORKDIR /usr/src/app
+FROM oven/bun:1-alpine AS build
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml ./
+COPY playground/package.json ./playground/
+COPY docs/package.json ./docs/
+COPY examples/cloudflare/package.json ./examples/cloudflare/
+COPY examples/excalidraw/package.json ./examples/excalidraw/
+RUN bun install --frozen-lockfile --filter teleportal --filter playground
 
-# install dependencies into temp directory
-# this will cache them and speed up future builds
-FROM base AS release
-RUN mkdir -p playground docs
-COPY docs/package.json docs/
-COPY playground/package.json playground/
-COPY package.json bun.lock bunfig.toml .
-RUN bun install --filter '!docs'
+COPY tsconfig.json ./
+COPY assets/pepper.svg ./assets/
+COPY docs/public/inter.woff2 ./docs/public/
+COPY src ./src
+COPY playground ./playground
+RUN bun run compile:demo
 
-
-COPY . .
-RUN bun run build:demo
-
-# COPY --from=install /temp/dev/node_modules node_modules
-# COPY --from=prerelease /usr/src/app/index.ts .
-# COPY --from=prerelease /usr/src/app/package.json .
-
-# run the app
+FROM scratch
+# Bun's Linux executable still dynamically links musl, libgcc and libstdc++.
+COPY --from=build /lib/ld-musl-*.so.1 /lib/
+COPY --from=build /usr/lib/libgcc_s.so.1 /usr/lib/libstdc++.so.6 /usr/lib/
+COPY --from=build /app/playground/dist-bin/teleportal /usr/local/bin/teleportal
 ENV NODE_ENV=production
-USER bun
-EXPOSE 3000/tcp
-
-# Health check using the /health endpoint
+USER 65534:65534
+EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:3000/health || exit 1
-
-ENTRYPOINT [ "bun", "run", "./playground/bun/server.ts" ]
+  CMD ["/usr/local/bin/teleportal", "--healthcheck"]
+ENTRYPOINT ["/usr/local/bin/teleportal"]

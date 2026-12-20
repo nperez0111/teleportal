@@ -1,5 +1,5 @@
 /**
- * End-to-end check against a running `wrangler dev` (default port 8787).
+ * End-to-end check against a running `bun dev` (default port 8787).
  * Usage: bun run scripts/e2e.ts [base-url]
  */
 import { EventSource } from "eventsource";

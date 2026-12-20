@@ -269,10 +269,50 @@ TelePortal is fully tree-shakeable and exposes focused entry points:
 | `teleportal/movable-tree`            | Collaborative tree operations                                |
 | `teleportal/agent`                   | Server-side document manipulation                            |
 
-## Requirements
+## Development
 
-- Node.js >= 24
-- Modern JavaScript runtime (Node.js, Bun, Deno, etc.)
+Use the latest stable [Bun](https://bun.sh/) for development. The published
+library runs on Bun, Node.js 24+, and other modern runtimes including Deno.
+Node.js applications can use the library without installing Bun.
+
+```sh
+bun install
+bun dev           # Playground at http://localhost:1235
+bun test          # Run the test suite
+bun check         # Type-check the project
+bun lint          # Lint the code
+bun fmt           # Format files in place
+bun run build     # Build ESM and TypeScript declarations in dist/
+```
+
+`bun run test` runs the formatting check, linter, type checker, and tests together.
+
+### Standalone playground
+
+After `bun install`, build a single executable for the current platform. Both
+the local and Docker builds use Bun's experimental [AOT compiler and runtime trimming](https://bun.com/docs/compiler/size).
+The executable includes the prebuilt web app and workers and runs without a
+separate Bun installation. `playground/compile.ts` lists the runtime features
+excluded from this demo, including SQLite and `Intl.Segmenter`.
+
+```sh
+bun run compile:demo
+./playground/dist-bin/teleportal
+```
+
+Or build and run it entirely in Docker. The final image uses `FROM scratch`
+and contains only the executable and its required Linux shared libraries.
+
+```sh
+docker build -t teleportal:demo .
+docker run --rm --read-only -p 127.0.0.1:3000:3000 teleportal:demo
+```
+
+Open [the playground](http://localhost:3000) or check [its health](http://localhost:3000/health).
+Set `PORT` to change the executable's listening port. The demo uses built-in
+credentials and keeps data in memory. Restarting it clears all documents.
+Run `bun run playground/check-compiled.ts` against the running demo to verify
+the embedded assets and authenticated sync over WebSocket and HTTP.
 
 ## License
 

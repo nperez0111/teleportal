@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "build:client": "bun build src/client.ts --outdir public --target browser --format esm --minify",
-    "dev": "bun run build:client && wrangler dev",
-    "deploy": "bun run build:client && wrangler deploy",
+    "dev": "bun run build:client && bun scripts/dev.ts",
+    "deploy": "bun run build:client && bun run --bun wrangler deploy",
     "e2e": "bun run scripts/e2e.ts"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
     "eventsource": "^5.1.7",
+    "miniflare": "5.20261208.1",
     "wrangler": "^4.173.1"
   }
 }

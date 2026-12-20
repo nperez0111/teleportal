@@ -25,7 +25,8 @@ Object storage, and a bundled ProseMirror client demos collaborative editing.
   from this repo's source so the wire protocol always matches the server.
 
 No KV namespace, R2 bucket, or other resources to set up — Durable Object
-storage is the only persistence, and `wrangler dev` emulates it locally.
+storage is the only persistence. Bun starts Miniflare to run the Worker
+locally on Cloudflare's `workerd` runtime.
 
 ## Development
 
@@ -34,18 +35,18 @@ From the repo root:
 ```bash
 bun install
 cd examples/cloudflare
-bun run dev
+bun dev
 ```
 
-Then open http://localhost:8787 in two tabs and type. The server bundles
-straight from the repo's TypeScript source (wrangler's bundler honors the
-`teleportal/*` paths in `tsconfig.json`), so no repo build step is needed.
+Then open http://localhost:8787 in two tabs and type. Bun bundles the client
+and Worker directly from the repo's TypeScript source. Restart `bun dev`
+after editing the source.
 
 ## Testing
 
-`src/integration.test.ts` spawns `wrangler dev` (workerd runs fully offline)
+`src/integration.test.ts` starts an isolated `workerd` instance via Miniflare
 and checks the SSE wire format plus WebSocket and SSE/HTTP sync round-trips
-with persistence. It runs as part of the repo's `bun run test`, or alone:
+with persistence. It runs as part of the repo's `bun test`, or alone:
 
 ```bash
 bun test src/integration.test.ts

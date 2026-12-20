@@ -19,7 +19,7 @@
     "@excalidraw/excalidraw": "^0.18.1",
     "@tanstack/react-devtools": "0.10.8",
     "bun-plugin-tailwind": "latest",
-    "crossws": "^0.4.4",
+    "crossws": "0.4.17",
     "image-blob-reduce": "3.0.1",
     "pica": "7.1.1",
     "react": "^19.2.4",

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { rmSync } from "node:fs";
 import { EventSource } from "eventsource";
+import { createLocalWorker } from "../scripts/dev";
 
 import {
   type ConnectionTransport,
@@ -9,66 +9,19 @@ import {
   websocketTransport,
 } from "teleportal/providers";
 
-/**
- * Integration test against real workerd: spawns `wrangler dev` (runs fully
- * offline — the workerd binary ships with the wrangler dependency) and
- * exercises the example end to end.
- */
-const PORT = 8790;
-const BASE = `http://localhost:${PORT}`;
-const URL_ = `${BASE}/api`;
-const PERSIST_DIR = `${import.meta.dir}/../.wrangler/integration-test-state`;
-
-let wranglerDev: ReturnType<typeof Bun.spawn> | undefined;
-
-async function waitForHealthy(timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      const res = await fetch(`${BASE}/api/health`);
-      if (res.ok) return;
-    } catch {
-      // not up yet
-    }
-    if (Date.now() > deadline) {
-      throw new Error("wrangler dev did not become ready in time");
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-}
+let worker: Awaited<ReturnType<typeof createLocalWorker>>;
+let apiUrl: string;
 
 beforeAll(async () => {
-  rmSync(PERSIST_DIR, { recursive: true, force: true });
-  wranglerDev = Bun.spawn(
-    [
-      "bun",
-      "x",
-      "wrangler",
-      "dev",
-      "--port",
-      String(PORT),
-      "--inspector-port",
-      "0",
-      "--persist-to",
-      PERSIST_DIR,
-    ],
-    {
-      cwd: import.meta.dir + "/..",
-      stdout: "ignore",
-      stderr: "pipe",
-    },
-  );
-  await waitForHealthy(60_000);
-}, 90_000);
+  worker = await createLocalWorker();
+  apiUrl = new URL("/api", await worker.ready).href;
+}, 30_000);
 
-afterAll(() => {
-  wranglerDev?.kill();
-  rmSync(PERSIST_DIR, { recursive: true, force: true });
-});
+afterAll(async () => await worker?.dispose());
 
 describe("teleportal on workerd", () => {
   it("serves SSE as a binary event-stream with a client-id frame", async () => {
-    const res = await fetch(`${BASE}/api/sse`);
+    const res = await fetch(`${apiUrl}/sse`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/event-stream");
 
@@ -85,7 +38,7 @@ describe("teleportal on workerd", () => {
       const docName = `it-${name}-${crypto.randomUUID()}`;
 
       const writer = await Provider.create({
-        url: URL_,
+        url: apiUrl,
         document: docName,
         transports,
         encryptionKey: false,
@@ -96,7 +49,7 @@ describe("teleportal on workerd", () => {
       await writer.destroy();
 
       const reader = await Provider.create({
-        url: URL_,
+        url: apiUrl,
         document: docName,
         transports,
         encryptionKey: false,

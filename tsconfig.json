@@ -43,5 +43,5 @@
     },
     "jsx": "react-jsx"
   },
-  "include": ["src", "playground", "examples", "guides", "benchmarks"]
+  "include": ["build.ts", "src", "playground", "examples", "guides", "benchmarks"]
 }

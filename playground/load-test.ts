@@ -1,6 +1,6 @@
 import { createTokenManager, DocumentAccessBuilder } from "teleportal/token";
 import { withPassthrough } from "teleportal/transports";
-import { Provider, Connection, websocketTransport } from "teleportal/providers";
+import { Provider, DirectConnection, websocketTransport } from "teleportal/providers";
 import { createEncryptionKey } from "teleportal/encryption-key";
 
 const token = await createTokenManager({
@@ -18,7 +18,7 @@ const token = await createTokenManager({
     .build(),
 );
 
-const connection = new Connection({
+const connection = new DirectConnection({
   url: `ws://localhost:1235/?token=${token}`,
   transports: [websocketTransport({ timeout: 5000 })],
 });

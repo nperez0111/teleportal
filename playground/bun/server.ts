@@ -1,11 +1,6 @@
 import crossws from "crossws/adapters/bun";
-import { createDatabase } from "db0";
-import bunSqlite from "db0/connectors/bun-sqlite";
 import { createStorage } from "unstorage";
-// @ts-ignore - unstorage driver types can't be resolved via exports but work at runtime
-import dbDriver from "unstorage/drivers/db0";
 
-import { importEncryptionKey } from "teleportal/encryption-key";
 import { getAttributionRpcHandlers } from "teleportal/protocols/attribution";
 import { getFileRpcHandlers } from "teleportal/protocols/file";
 import { getMilestoneRpcHandlers } from "teleportal/protocols/milestone";
@@ -16,7 +11,6 @@ import {
 } from "teleportal/protocols/key-registry";
 import { Server, checkPermissionWithTokenManager } from "teleportal/server";
 import {
-  createEncryptedDriver,
   UnstorageDocumentStorage,
   UnstorageFileStorage,
   UnstorageMilestoneStorage,
@@ -30,57 +24,23 @@ import { tokenAuthenticatedWebsocketHandler } from "teleportal/websocket-server"
 
 import "../src/backend/logger";
 
-import homepage from "../src/index.html";
 import { tokenAuthenticatedHTTPHandler } from "teleportal/http";
 // import { RedisPubSub } from "teleportal/transports/redis";
 
-// Build the SharedWorker script at startup so `bun dev` works without a
-// separate build:worker step. Uses the CLI bundler via subprocess to avoid
-// Bun.build() API issues with hardlinked .bun cache entries.
+if (Bun.argv.includes("--healthcheck")) {
+  const response = await fetch(`http://127.0.0.1:${Bun.env.PORT || 3000}/health`);
+  process.exit(response.ok ? 0 : 1);
+}
+
+// The standalone build embeds the prebuilt web app and never opens a database.
+const dev =
+  Bun.isStandaloneExecutable || Bun.env.NODE_ENV === "production"
+    ? undefined
+    : await import("./development");
 const workerOutDir = import.meta.dir + "/../.worker-dist";
-const workerSrc = import.meta.dir + "/../src/worker.ts";
-// lib0 (via yjs) checks `typeof window !== "undefined"` to pick browser base64
-// codepaths. SharedWorkers have no `window`, so lib0 falls back to Node's
-// `Buffer` which doesn't exist. Shim `window` so the btoa/atob path is taken.
-const workerBanner =
-  'if(typeof globalThis.window==="undefined")globalThis.window=globalThis;' +
-  'if(typeof globalThis.document==="undefined")globalThis.document={};';
-await Bun.spawn(
-  [
-    "bun",
-    "build",
-    workerSrc,
-    import.meta.dir + "/../src/docs-cursors.ts",
-    "--outdir",
-    workerOutDir,
-    "--target",
-    "browser",
-    "--format",
-    "esm",
-    `--banner=${workerBanner}`,
-  ],
-  { stdout: "inherit", stderr: "inherit" },
-).exited;
-
-const db = createDatabase(
-  bunSqlite({
-    name: "yjs.db",
-  }),
-);
-
-const storage = createStorage({
-  driver: createEncryptedDriver(
-    dbDriver({
-      database: db,
-      tableName: "yjs",
-    }),
-    importEncryptionKey("s1RZEGnuBelCbov-WC6dvddacpT1pzGmhmeVHKr-1Zg"),
-  ),
-});
 
 const memoryStorage = createStorage();
-// In production, use the memory storage, I don't want your files
-const backingStorage = Bun.env.NODE_ENV === "production" ? memoryStorage : storage;
+const backingStorage = dev?.storage ?? memoryStorage;
 
 const temporaryUploadStorage = new UnstorageTemporaryUploadStorage(memoryStorage, {
   keyPrefix: "file",
@@ -167,16 +127,8 @@ const httpHandler = tokenAuthenticatedHTTPHandler({
 });
 
 const instance = Bun.serve({
-  development: {
-    // hmr: false,
-  },
-  routes:
-    Bun.env.NODE_ENV !== "production"
-      ? {
-          // In development, serve the homepage
-          "/": homepage,
-        }
-      : undefined,
+  development: !!dev,
+  routes: dev?.routes,
   websocket: ws.websocket,
   async fetch(request, bunServer) {
     if (request.headers.get("upgrade") === "websocket") {
