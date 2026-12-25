@@ -71,6 +71,7 @@
     "compile:demo": "bun run build:demo --sourcemap=none && bun run playground/compile.ts",
     "lint": "bun lint",
     "lint:fix": "bun lint --fix && bun fmt && bun check",
+    "lint:mermaid": "mermaid-lint",
     "prepack": "bun run build",
     "dev": "PORT=1235 bun run --watch ./playground/bun/server.ts",
     "dev:encrypted": "PORT=1234 bun run --watch ./playground/bun/encrypted-server.ts",
@@ -102,6 +103,7 @@
     "yjs": "^13.6.31"
   },
   "devDependencies": {
+    "@mermaid-lint/cli": "^0.86.2",
     "@nats-io/transport-node": "3.5.0",
     "@standard-schema/spec": "1.1.0",
     "@types/bun": "latest",

@@ -30,6 +30,7 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/check-node.mjs
+      - run: bun run lint:mermaid
 
   playground:
     runs-on: ubuntu-latest
