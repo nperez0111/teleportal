@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 import { encodeContentMap, decodeContentMap, createContentMap } from "teleportal/attribution";
 import type { EncodedContentMap } from "../types";
@@ -23,7 +23,7 @@ function makeStorage(options?: { encrypted?: boolean; lockTimeoutMs?: number }) 
 
 function makeEntry(text: string): PendingUpdate {
   const doc = new Y.Doc();
-  doc.getText("t").insert(0, text);
+  doc.get("t").insert(0, text);
   return {
     structureUpdate: Y.encodeStateAsUpdateV2(doc),
     sidecars: [],
@@ -364,17 +364,17 @@ describe("PostgresDocumentStorage", () => {
       const storage = makeStorage({ encrypted: false });
       const key = `doc-${crypto.randomUUID()}`;
       const doc = new Y.Doc();
-      doc.getText("t").insert(0, "hello");
+      doc.get("t").insert(0, "hello");
       await storage.appendUpdate(key, {
         structureUpdate: Y.encodeStateAsUpdateV2(doc),
         sidecars: [],
       });
-      doc.getText("t").insert(5, " world");
+      doc.get("t").insert(5, " world");
       const state = await storage.getDocumentState(key);
       expect(state).not.toBeNull();
       const materialized = new Y.Doc();
       Y.applyUpdateV2(materialized, state!.update);
-      expect(materialized.getText("t").toString()).toBe("hello");
+      expect(materialized.get("t").toString()).toBe("hello");
     });
   });
 });

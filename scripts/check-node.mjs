@@ -39,11 +39,11 @@ try {
   await app.ready();
   writer = await connect();
   await writer.synced;
-  writer.doc.getText("body").insert(0, "hello");
+  writer.doc.get("body").insert(0, "hello");
   await writer.flush();
   reader = await connect();
   await reader.synced;
-  assert.equal(reader.doc.getText("body").toString(), "hello");
+  assert.equal(reader.doc.get("body").toString(), "hello");
 } finally {
   await reader?.destroy();
   await writer?.destroy();

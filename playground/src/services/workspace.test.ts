@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { Workspace } from "./workspace";
 
 test("local content edits bump a page, but loading remote content does not", () => {
@@ -9,10 +9,10 @@ test("local content edits bump a page, but loading remote content does not", () 
   const content = new Y.Doc();
   const stop = workspace.trackEdits("b", content);
   const remote = new Y.Doc();
-  remote.getXmlFragment("document").insert(0, [new Y.XmlText("remote")]);
+  remote.get("document").insert(0, [new Y.Node("remote")]);
   Y.applyUpdate(content, Y.encodeStateAsUpdate(remote));
   expect(workspace.pages()[0].id).toBe("a");
-  content.getXmlFragment("document").insert(0, [new Y.XmlText("local")]);
+  content.get("document").insert(0, [new Y.Node("local")]);
   expect(workspace.pages()[0].id).toBe("b");
   stop();
 });

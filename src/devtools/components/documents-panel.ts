@@ -4,7 +4,7 @@ import { activityLabel } from "../utils/activity";
 import { button, icon, node } from "./ui";
 import { TabBar } from "./tab-bar";
 import { createAckBadge, directionCell } from "./message-item";
-import { XmlFragment, XmlText } from "yjs";
+
 import { XmlTree } from "./xml-tree";
 import { payloadValue } from "./payload-tree";
 import { documentFields } from "../utils/document-tracker";
@@ -268,10 +268,9 @@ export class DocumentsPanel {
     for (const [key, type] of this.fields) {
       const entry = document.createElement("details");
       const header = document.createElement("summary");
-      const xml = type instanceof XmlFragment || type instanceof XmlText;
+      const xml = type.length > 0 && !type.attrSize;
       header.textContent = `${key}   ·   ${type.constructor.name}`;
-      if (type instanceof XmlFragment)
-        header.append(`   ·   ${type.length} child${type.length === 1 ? "" : "ren"}`);
+      if (xml) header.append(`   ·   length ${type.length}`);
       if (doc.changes[0]?.roots.includes(key)) header.className = "tp-blue";
       const content = node(xml ? "tp-xml" : "tp-payload");
       entry.append(header, content);

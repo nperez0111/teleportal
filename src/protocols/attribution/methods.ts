@@ -45,7 +45,7 @@ export type AttributionGetResponse = {
 
 /**
  * A resolved attribution segment over a content range, in the coordinate space
- * of the queried Y type (e.g. character offsets in a Y.Text).
+ * of the queried Y type (e.g. character offsets in a Y.Node).
  */
 export type AttributedSegment = {
   from: number;

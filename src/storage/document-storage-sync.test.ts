@@ -13,7 +13,7 @@
 
 import { beforeEach, afterEach, afterAll, describe, expect, it } from "bun:test";
 import { createStorage, type Storage } from "unstorage";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 import type { StateVector, Update, VersionedUpdate } from "teleportal";
 import { getEmptyStateVector } from "teleportal";
@@ -207,7 +207,7 @@ function applyV2(update: Uint8Array): Y.Doc {
 
 /** A simple structural snapshot of a doc's `root` map for equality assertions. */
 function snapshotRoot(doc: Y.Doc): Record<string, unknown> {
-  return doc.getMap("root").toJSON();
+  return doc.get("root").getAttrs();
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -233,16 +233,16 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     // Client A writes two separate updates via handleUpdate.
     const docA = new Y.Doc();
     docA.clientID = 111;
-    docA.getMap("root").set("title", "Hello");
-    docA.getText("body").insert(0, "The quick brown fox");
+    docA.get("root").setAttr("title", "Hello");
+    docA.get("body").insert(0, "The quick brown fox");
     await storage.handleUpdate(
       docKey,
       await makeEncryptedUpdate(key, Y.encodeStateAsUpdateV2(docA)),
     );
 
     // A second, dependent update from the same client.
-    docA.getMap("root").set("count", 42);
-    docA.getText("body").insert(19, " jumps over the lazy dog");
+    docA.get("root").setAttr("count", 42);
+    docA.get("body").insert(19, " jumps over the lazy dog");
     const diff2 = Y.encodeStateAsUpdateV2(docA, Y.encodeStateVector(new Y.Doc()));
     await storage.handleUpdate(docKey, await makeEncryptedUpdate(key, diff2));
 
@@ -261,8 +261,8 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
 
     // Exact state match against the authoritative client A doc.
     expect(snapshotRoot(reconstructed)).toEqual(snapshotRoot(docA));
-    expect(reconstructed.getText("body").toString()).toBe(docA.getText("body").toString());
-    expect(reconstructed.getText("body").toString()).toBe(
+    expect(reconstructed.get("body").toString()).toBe(docA.get("body").toString());
+    expect(reconstructed.get("body").toString()).toBe(
       "The quick brown fox jumps over the lazy dog",
     );
 
@@ -279,7 +279,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     // Client A writes the first update.
     const docA = new Y.Doc();
     docA.clientID = 100;
-    docA.getMap("root").set("a", 1);
+    docA.get("root").setAttr("a", 1);
     const updateA = Y.encodeStateAsUpdateV2(docA);
     await storage.handleUpdate(docKey, await makeEncryptedUpdate(key, updateA));
 
@@ -289,7 +289,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     // Client B writes an independent update.
     const docB = new Y.Doc();
     docB.clientID = 200;
-    docB.getMap("root").set("b", 2);
+    docB.get("root").setAttr("b", 2);
     const updateB = Y.encodeStateAsUpdateV2(docB);
     await storage.handleUpdate(docKey, await makeEncryptedUpdate(key, updateB));
 
@@ -312,15 +312,15 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     Y.applyUpdateV2(clientDoc, updateA);
     Y.applyUpdateV2(clientDoc, restoredDiff);
 
-    expect(clientDoc.getMap("root").get("a")).toBe(1);
-    expect(clientDoc.getMap("root").get("b")).toBe(2);
+    expect(clientDoc.get("root").getAttr("a")).toBe(1);
+    expect(clientDoc.get("root").getAttr("b")).toBe(2);
 
     // And the full server state decrypts correctly for a brand-new client too.
     const full = await storage.getDocument(docKey);
     const fullRestored = await decryptPayload(key, full!.content.update);
     const fullDoc = applyV2(fullRestored);
-    expect(fullDoc.getMap("root").get("a")).toBe(1);
-    expect(fullDoc.getMap("root").get("b")).toBe(2);
+    expect(fullDoc.get("root").getAttr("a")).toBe(1);
+    expect(fullDoc.get("root").getAttr("b")).toBe(2);
   });
 
   // ── 3. Multiple sidecars + compaction (handleCompaction) ───────────────────
@@ -334,7 +334,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     for (let i = 0; i < clientIds.length; i++) {
       const doc = new Y.Doc();
       doc.clientID = clientIds[i];
-      doc.getMap("root").set(`key-${i}`, i + 1);
+      doc.get("root").setAttr(`key-${i}`, i + 1);
       expected[`key-${i}`] = i + 1;
       await storage.handleUpdate(
         docKey,
@@ -379,7 +379,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     // captured baseSV becomes stale.
     const docD = new Y.Doc();
     docD.clientID = 400;
-    docD.getMap("root").set("key-3", 4);
+    docD.get("root").setAttr("key-3", 4);
     await storage.handleUpdate(
       docKey,
       await makeEncryptedUpdate(key, Y.encodeStateAsUpdateV2(docD)),
@@ -401,7 +401,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     for (let i = 1; i <= 3; i++) {
       const doc = new Y.Doc();
       doc.clientID = i * 100;
-      doc.getMap("root").set(`key-${i}`, i);
+      doc.get("root").setAttr(`key-${i}`, i);
       await storage.handleUpdate(
         docKey,
         await makeEncryptedUpdate(key, Y.encodeStateAsUpdateV2(doc)),
@@ -440,9 +440,9 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     const next = await storage.getDocument(docKey);
     const restored = await decryptPayload(key, next!.content.update);
     const reconstructed = applyV2(restored);
-    expect(reconstructed.getMap("root").get("key-1")).toBe(1);
-    expect(reconstructed.getMap("root").get("key-2")).toBe(2);
-    expect(reconstructed.getMap("root").get("key-3")).toBe(3);
+    expect(reconstructed.get("root").getAttr("key-1")).toBe(1);
+    expect(reconstructed.get("root").getAttr("key-2")).toBe(2);
+    expect(reconstructed.get("root").getAttr("key-3")).toBe(3);
   });
 
   // ── 3c. Delete-only update persists and round-trips correctly ──────────────
@@ -453,7 +453,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     // Client inserts "Hello World".
     const doc = new Y.Doc();
     doc.clientID = 111;
-    doc.getText("body").insert(0, "Hello World");
+    doc.get("body").insert(0, "Hello World");
     const svAfterInsert = Y.encodeStateVector(doc);
     await storage.handleUpdate(
       docKey,
@@ -462,8 +462,8 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
 
     // Client deletes "World" — this update carries only a delete set, no
     // new struct items, so the state vector does NOT advance.
-    doc.getText("body").delete(6, 5);
-    expect(doc.getText("body").toString()).toBe("Hello ");
+    doc.get("body").delete(6, 5);
+    expect(doc.get("body").toString()).toBe("Hello ");
     const deleteOnlyDiff = Y.encodeStateAsUpdateV2(doc, svAfterInsert);
     await storage.handleUpdate(docKey, await makeEncryptedUpdate(key, deleteOnlyDiff));
 
@@ -472,7 +472,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
     const result = await storage.handleSyncStep1(docKey, getEmptyStateVector());
     const restored = await decryptPayload(key, result.content.update);
     const reconstructed = applyV2(restored);
-    expect(reconstructed.getText("body").toString()).toBe("Hello ");
+    expect(reconstructed.get("body").toString()).toBe("Hello ");
 
     // No spurious sidecar growth — the delete-only update has no new
     // encrypted content, so only the original sidecar should remain.
@@ -487,7 +487,7 @@ describe.each(backends)("AbstractDocumentStorage encrypted sync ($name)", (backe
 
     const doc = new Y.Doc();
     doc.clientID = 100;
-    doc.getMap("root").set("k", "v");
+    doc.get("root").setAttr("k", "v");
     const v2 = Y.encodeStateAsUpdateV2(doc);
     const update = await makeEncryptedUpdate(key, v2);
 

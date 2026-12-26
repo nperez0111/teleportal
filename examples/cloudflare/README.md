@@ -21,7 +21,7 @@ Object storage, and a bundled ProseMirror client demos collaborative editing.
   WebSockets go through crossws's Cloudflare adapter (hibernation API); HTTP
   and SSE go through `getHTTPHandlers`.
 - **Client** (`src/client.ts`): `Provider` from `teleportal/providers`
-  (WebSocket with automatic HTTP/SSE fallback) + y-prosemirror. It is bundled
+  (WebSocket with automatic HTTP/SSE fallback) + @y/prosemirror. It is bundled
   from this repo's source so the wire protocol always matches the server.
 
 No KV namespace, R2 bucket, or other resources to set up — Durable Object

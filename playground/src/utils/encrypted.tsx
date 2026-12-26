@@ -5,8 +5,8 @@ import {
   importEncryptionKey,
 } from "teleportal/encryption-key";
 import { getEncryptedTransport as getEncryptedTransportBase } from "teleportal/transports";
-import { Awareness } from "y-protocols/awareness.js";
-import * as Y from "yjs";
+import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { EncryptionClient } from "../../../src/transports/encrypted/client";
 
 /**

@@ -1,5 +1,6 @@
+import { mergeUpdatesV2, parseUpdateMetaV2 } from "../y-updates";
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import {
   stripContent,
   restoreContent,
@@ -35,20 +36,20 @@ function entry(clientId: number, clock: number, contentRef = 4, itemLength = 1):
 function buildTwoClientUpdate(): Uint8Array {
   const docA = new Y.Doc();
   docA.clientID = 11;
-  docA.getText("t").insert(0, "Hello World");
-  docA.getText("t").format(0, 5, { bold: true });
-  docA.getText("t").insertEmbed(11, { image: "https://x/y.png" });
-  docA.getMap("m").set("k1", "v1");
-  docA.getMap("m").set("k2", 99);
-  docA.getArray("arr").insert(0, ["x", "y", true, null, 3.14]);
+  docA.get("t").insert(0, "Hello World");
+  docA.get("t").format(0, 5, { bold: true });
+  docA.get("t").insert(11, [{ image: "https://x/y.png" }]);
+  docA.get("m").setAttr("k1", "v1");
+  docA.get("m").setAttr("k2", 99);
+  docA.get("arr").insert(0, ["x", "y", true, null, 3.14]);
 
   const docB = new Y.Doc();
   docB.clientID = 22;
   // B starts from A's full state so the merge is a valid causal history.
   Y.applyUpdateV2(docB, Y.encodeStateAsUpdateV2(docA));
-  docB.getText("t").insert(0, "BBB");
-  docB.getMap("m").set("k3", "fromB");
-  docB.getArray("arr").insert(0, [{ nested: "obj" }]);
+  docB.get("t").insert(0, "BBB");
+  docB.get("m").setAttr("k3", "fromB");
+  docB.get("arr").insert(0, [{ nested: "obj" }]);
 
   // Merge B back into A → converged full state.
   Y.applyUpdateV2(docA, Y.encodeStateAsUpdateV2(docB));
@@ -91,8 +92,8 @@ describe("buildSidecarIndex", () => {
   it("matches the index derived from a real stripped update's entries", () => {
     const doc = new Y.Doc();
     doc.clientID = 1;
-    doc.getText("t").insert(0, "Hello");
-    doc.getMap("m").set("a", 1);
+    doc.get("t").insert(0, "Hello");
+    doc.get("m").setAttr("a", 1);
     const { sidecar } = stripContent(Y.encodeStateAsUpdateV2(doc), 2);
 
     const index = buildSidecarIndex(sidecar.entries);
@@ -152,12 +153,12 @@ describe("buildSidecarIndexFromUpdateMeta", () => {
   it("derives the expected range from a real incremental update's meta", () => {
     const doc = new Y.Doc();
     doc.clientID = 1;
-    doc.getText("t").insert(0, "Hello");
+    doc.get("t").insert(0, "Hello");
     const sv = Y.encodeStateVector(doc);
-    doc.getText("t").insert(5, " World");
+    doc.get("t").insert(5, " World");
     const inc = Y.encodeStateAsUpdateV2(doc, sv);
 
-    const meta = Y.parseUpdateMetaV2(inc);
+    const meta = parseUpdateMetaV2(inc);
     const index = buildSidecarIndexFromUpdateMeta(meta);
     expect(index.length).toBe(1);
     expect(index[0].clientId).toBe(1);
@@ -173,7 +174,7 @@ describe("buildSidecarIndexFromUpdateMeta", () => {
     // struct), so its maxClock is >= the true max entry clock, never below.
     const full = buildTwoClientUpdate();
     const { update: structureUpdate, sidecar } = stripContent(full, 2);
-    const metaIndex = buildSidecarIndexFromUpdateMeta(Y.parseUpdateMetaV2(structureUpdate));
+    const metaIndex = buildSidecarIndexFromUpdateMeta(parseUpdateMetaV2(structureUpdate));
     const entriesIndex = buildSidecarIndex(sidecar.entries);
 
     for (const er of entriesIndex) {
@@ -316,7 +317,7 @@ describe("sidecarOverlapsDiff", () => {
 describe("CRITICAL INVARIANT: sidecar index covers every real entry", () => {
   function expectEveryEntryCovered(full: Uint8Array) {
     const { update: structureUpdate, sidecar } = stripContent(full, 2);
-    const index = buildSidecarIndexFromUpdateMeta(Y.parseUpdateMetaV2(structureUpdate));
+    const index = buildSidecarIndexFromUpdateMeta(parseUpdateMetaV2(structureUpdate));
 
     expect(sidecar.entries.length).toBeGreaterThan(0);
     for (const e of sidecar.entries) {
@@ -329,11 +330,11 @@ describe("CRITICAL INVARIANT: sidecar index covers every real entry", () => {
   it("single-client doc with mixed content types", () => {
     const doc = new Y.Doc();
     doc.clientID = 1;
-    doc.getText("t").insert(0, "Hello World");
-    doc.getText("t").format(0, 5, { bold: true });
-    doc.getMap("m").set("a", 1);
-    doc.getMap("m").set("b", "two");
-    doc.getArray("arr").insert(0, ["x", "y", true, null]);
+    doc.get("t").insert(0, "Hello World");
+    doc.get("t").format(0, 5, { bold: true });
+    doc.get("m").setAttr("a", 1);
+    doc.get("m").setAttr("b", "two");
+    doc.get("arr").insert(0, ["x", "y", true, null]);
     expectEveryEntryCovered(Y.encodeStateAsUpdateV2(doc));
   });
 
@@ -344,10 +345,10 @@ describe("CRITICAL INVARIANT: sidecar index covers every real entry", () => {
   it("incremental update (not full state)", () => {
     const doc = new Y.Doc();
     doc.clientID = 7;
-    doc.getText("t").insert(0, "Hello");
+    doc.get("t").insert(0, "Hello");
     const sv = Y.encodeStateVector(doc);
-    doc.getText("t").insert(5, " World");
-    doc.getMap("m").set("late", "value");
+    doc.get("t").insert(5, " World");
+    doc.get("m").setAttr("late", "value");
     const inc = Y.encodeStateAsUpdateV2(doc, sv);
     expectEveryEntryCovered(inc);
   });
@@ -355,7 +356,7 @@ describe("CRITICAL INVARIANT: sidecar index covers every real entry", () => {
   it("character-by-character typing across many structs", () => {
     const doc = new Y.Doc();
     doc.clientID = 3;
-    const text = doc.getText("t");
+    const text = doc.get("t");
     for (let i = 0; i < 50; i++) text.insert(i, String.fromCharCode(65 + (i % 26)));
     expectEveryEntryCovered(Y.encodeStateAsUpdateV2(doc));
   });
@@ -363,11 +364,11 @@ describe("CRITICAL INVARIANT: sidecar index covers every real entry", () => {
   it("doc with deletions interleaved (tombstones between content)", () => {
     const doc = new Y.Doc();
     doc.clientID = 4;
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "ABCDEFGHIJ");
     text.delete(2, 3);
     text.insert(2, "XYZ");
-    doc.getMap("m").set("k", "v");
+    doc.get("m").setAttr("k", "v");
     expectEveryEntryCovered(Y.encodeStateAsUpdateV2(doc));
   });
 });
@@ -398,27 +399,27 @@ describe("end-to-end server filtering preserves restoreContent", () => {
     }
 
     let svA = Y.encodeStateVector(docA);
-    docA.getText("t").insert(0, "Hello");
+    docA.get("t").insert(0, "Hello");
     const s1 = record(docA, svA);
 
     svA = Y.encodeStateVector(docA);
-    docA.getText("t").insert(5, " World");
-    docA.getMap("m").set("fromA", "secretA");
+    docA.get("t").insert(5, " World");
+    docA.get("m").setAttr("fromA", "secretA");
     const s2 = record(docA, svA);
 
     // B causally follows A's structure, then makes its own content edit.
-    Y.applyUpdateV2(docB, Y.mergeUpdatesV2([s1, s2]));
+    Y.applyUpdateV2(docB, mergeUpdatesV2([s1, s2]));
     const svB = Y.encodeStateVector(docB);
-    docB.getMap("m").set("fromB", "secretB");
+    docB.get("m").setAttr("fromB", "secretB");
     const s3 = record(docB, svB);
 
-    const serverStructure = Y.mergeUpdatesV2([s1, s2, s3]);
+    const serverStructure = mergeUpdatesV2([s1, s2, s3]);
 
     // Client already has s1 only; requests the rest.
     const clientDoc = new Y.Doc();
     Y.applyUpdateV2(clientDoc, s1);
     const diff = Y.diffUpdateV2(serverStructure, Y.encodeStateVector(clientDoc));
-    const diffMeta = Y.parseUpdateMetaV2(diff);
+    const diffMeta = parseUpdateMetaV2(diff);
 
     const sent = pieces.filter((p) => sidecarOverlapsDiff(p.index, diffMeta));
     // s1 is already known → excluded; s2 and s3 carry new content → included.
@@ -435,8 +436,8 @@ describe("end-to-end server filtering preserves restoreContent", () => {
     }).not.toThrow();
 
     Y.applyUpdateV2(clientDoc, restored!);
-    expect(clientDoc.getMap("m").get("fromA")).toBe("secretA");
-    expect(clientDoc.getMap("m").get("fromB")).toBe("secretB");
+    expect(clientDoc.get("m").getAttr("fromA")).toBe("secretA");
+    expect(clientDoc.get("m").getAttr("fromB")).toBe("secretB");
   });
 
   it("dropping an overlapping sidecar makes restoreContent throw (proves filtering is load-bearing)", () => {
@@ -444,7 +445,7 @@ describe("end-to-end server filtering preserves restoreContent", () => {
     // required — removing one that overlaps the diff triggers the loud failure.
     const docA = new Y.Doc();
     docA.clientID = 1;
-    docA.getText("t").insert(0, "Hello");
+    docA.get("t").insert(0, "Hello");
     const inc = Y.encodeStateAsUpdateV2(docA);
     const { update: structure, sidecar } = stripContent(inc, 2);
 
@@ -461,19 +462,19 @@ describe("end-to-end server filtering preserves restoreContent", () => {
   it("empty client state vector pulls every sidecar", () => {
     const docA = new Y.Doc();
     docA.clientID = 1;
-    docA.getText("t").insert(0, "Hello");
+    docA.get("t").insert(0, "Hello");
     const { update: sA, sidecar: scA } = stripContent(Y.encodeStateAsUpdateV2(docA), 2);
     const indexA = buildSidecarIndex(scA.entries);
 
     const docB = new Y.Doc();
     docB.clientID = 2;
-    docB.getText("t").insert(0, "World");
+    docB.get("t").insert(0, "World");
     const { update: sB, sidecar: scB } = stripContent(Y.encodeStateAsUpdateV2(docB), 2);
     const indexB = buildSidecarIndex(scB.entries);
 
-    const merged = Y.mergeUpdatesV2([sA, sB]);
+    const merged = mergeUpdatesV2([sA, sB]);
     const diff = Y.diffUpdateV2(merged, Y.encodeStateVector(new Y.Doc()));
-    const diffMeta = Y.parseUpdateMetaV2(diff);
+    const diffMeta = parseUpdateMetaV2(diff);
 
     expect(sidecarOverlapsDiff(indexA, diffMeta)).toBe(true);
     expect(sidecarOverlapsDiff(indexB, diffMeta)).toBe(true);

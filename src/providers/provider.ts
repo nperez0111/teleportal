@@ -1,6 +1,6 @@
 import { DevtoolsEventClient } from "./devtools-events";
-import { Awareness, removeAwarenessStates } from "y-protocols/awareness";
-import * as Y from "yjs";
+import { Awareness, removeAwarenessStates } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 
 import {
   DocMessage,

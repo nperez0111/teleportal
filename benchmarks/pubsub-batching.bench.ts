@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { InMemoryPubSub, DocMessage, type VersionedUpdate, type Update } from "teleportal";
 import type { BinaryMessage, PubSubTopic } from "teleportal";
 import { DirectConnection as Connection } from "../src/providers/connection";
@@ -18,7 +18,7 @@ function flush(): Promise<void> {
 
 function makePayload(doc: Y.Doc, text: string, pos: number): EncryptedUpdatePayload {
   const sv = Y.encodeStateVector(doc);
-  doc.getText("content").insert(pos, text);
+  doc.get("content").insert(pos, text);
   const diff = Y.encodeStateAsUpdateV2(doc, sv);
   return encodeContentEncryptedPayload({
     structureUpdate: diff,
@@ -28,7 +28,7 @@ function makePayload(doc: Y.Doc, text: string, pos: number): EncryptedUpdatePayl
 
 function makeBinaryMessage(docId: string, content: string): BinaryMessage {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   const update = Y.encodeStateAsUpdateV2(doc);
   const payload = encodeContentEncryptedPayload({
     structureUpdate: update,
@@ -135,7 +135,7 @@ describe("Connection Batching Benchmarks", () => {
     for (const batchSize of [2, 5, 10, 20, 50]) {
       it(`merge ${batchSize} payloads`, async () => {
         const doc = new Y.Doc();
-        doc.getText("content").insert(0, "x".repeat(1000));
+        doc.get("content").insert(0, "x".repeat(1000));
         const payloads: EncryptedUpdatePayload[] = [];
         for (let i = 0; i < batchSize; i++) {
           payloads.push(makePayload(doc, "y", i % 100));
@@ -157,7 +157,7 @@ describe("Connection Batching Benchmarks", () => {
   describe("batch merge amortization", () => {
     it("N×single vs 1×merged-N", async () => {
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "x".repeat(1000));
+      doc.get("content").insert(0, "x".repeat(1000));
       const payloads: EncryptedUpdatePayload[] = [];
       for (let i = 0; i < 10; i++) {
         payloads.push(makePayload(doc, "z", i % 100));
@@ -216,7 +216,7 @@ describe("Connection Batching Benchmarks", () => {
       await flush();
 
       for (const p of providers) {
-        p.doc.getText("content").insert(0, "x".repeat(200));
+        p.doc.get("content").insert(0, "x".repeat(200));
       }
       await flush();
       await new Promise((r) => setTimeout(r, 60));
@@ -228,7 +228,7 @@ describe("Connection Batching Benchmarks", () => {
         async () => {
           for (let i = 0; i < UPDATES_PER_DOC; i++) {
             for (const p of providers) {
-              p.doc.getText("content").insert(i % 50, "b");
+              p.doc.get("content").insert(i % 50, "b");
             }
           }
           await new Promise((r) => setTimeout(r, 60));

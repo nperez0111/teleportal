@@ -25,7 +25,7 @@ Create a new project and install Teleportal:
     <Code
       code={`mkdir my-teleportal-app && cd my-teleportal-app
 bun init -y
-bun add teleportal yjs crossws srvx`}
+bun add teleportal @y/y@14.0.0-rc.31 crossws srvx`}
       lang="bash"
     />
   </TabItem>
@@ -33,7 +33,7 @@ bun add teleportal yjs crossws srvx`}
     <Code
       code={`mkdir my-teleportal-app && cd my-teleportal-app
 npm init -y
-npm install teleportal yjs crossws srvx`}
+npm install teleportal @y/y@14.0.0-rc.31 crossws srvx`}
       lang="bash"
     />
   </TabItem>
@@ -100,7 +100,7 @@ const provider = await Provider.create({
 await provider.synced;
 
 // Create a Y.js text type and insert content
-const ytext = provider.doc.getText("content");
+const ytext = provider.doc.get("content");
 ytext.insert(0, "Hello, world!");
 
 console.log("Document updated:", ytext.toString());
@@ -159,7 +159,7 @@ To see real-time sync in action, open a second terminal and run the client again
 
 > **Note**: The document ID-based key derivation is suitable for getting started, but provides minimal security -- anyone who knows the document ID can derive the key. For production, consider using `createEncryptionKey("password")` for password-based encryption, sharing keys via URL fragment (e.g., `#token=...`), or using the key registry for server-managed key distribution.
 
-In a real application, the client code runs in a browser and connects to a Y.js editor binding (like [y-prosemirror](https://github.com/yjs/y-prosemirror), [y-monaco](https://github.com/nicklassandell/y-monaco), or [y-codemirror.next](https://github.com/yjs/y-codemirror.next)). The Provider works the same way regardless of the environment.
+In a real application, the client code runs in a browser and connects to a Y.js editor binding (like [@y/prosemirror](https://www.npmjs.com/package/@y/prosemirror), [y-monaco](https://github.com/nicklassandell/y-monaco), or [y-codemirror.next](https://github.com/yjs/y-codemirror.next)). The Provider works the same way regardless of the environment.
 
 ## How It Works
 

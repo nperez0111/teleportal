@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { createStorage, type Storage } from "unstorage";
 import type { StateVector, Update, VersionedUpdate } from "teleportal";
 import {
@@ -24,7 +24,7 @@ function versionedUpdate(bytes: Uint8Array): VersionedUpdate {
 
 function makeUpdate(text: string): { v2: Uint8Array; versioned: VersionedUpdate } {
   const doc = new Y.Doc();
-  doc.getText("text").insert(0, text);
+  doc.get("text").insert(0, text);
   const v2 = Y.encodeStateAsUpdateV2(doc);
   return { v2, versioned: versionedUpdate(v2) };
 }
@@ -152,7 +152,7 @@ describe("TieredDocumentStorage", () => {
     const doc = await tiered.getDocument("doc1");
     expect(doc).not.toBeNull();
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("hello");
+    expect(yDoc.get("text").toString()).toBe("hello");
   });
 
   it("merges multiple updates", async () => {
@@ -165,13 +165,13 @@ describe("TieredDocumentStorage", () => {
       existing!.content.update as EncryptedUpdatePayload,
     );
     Y.applyUpdateV2(doc2, structureUpdate);
-    doc2.getText("text").insert(6, "world");
+    doc2.get("text").insert(6, "world");
     const u2 = versionedUpdate(Y.encodeStateAsUpdateV2(doc2));
     await tiered.handleUpdate("doc1", u2);
 
     const result = await tiered.getDocument("doc1");
     const yDoc = docFromStorageUpdate(result!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("hello world");
+    expect(yDoc.get("text").toString()).toBe("hello world");
   });
 
   // ── Load from slow tier ──────────────────────────────────────────────────
@@ -188,7 +188,7 @@ describe("TieredDocumentStorage", () => {
     const doc = await tiered.getDocument("doc1");
     expect(doc).not.toBeNull();
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("from-slow");
+    expect(yDoc.get("text").toString()).toBe("from-slow");
 
     // Fast tier should now have the document
     expect(await fast.getDocumentState("doc1")).not.toBeNull();
@@ -208,7 +208,7 @@ describe("TieredDocumentStorage", () => {
     // Second read should still return fast tier data (not re-loaded)
     const doc = await tiered.getDocument("doc1");
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("initial");
+    expect(yDoc.get("text").toString()).toBe("initial");
   });
 
   // ── Dirty tracking + persist ─────────────────────────────────────────────
@@ -262,7 +262,7 @@ describe("TieredDocumentStorage", () => {
     const doc = await tiered.getDocument("new-doc");
     expect(doc).not.toBeNull();
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("brand-new");
+    expect(yDoc.get("text").toString()).toBe("brand-new");
 
     // Not in slow yet
     expect(await slow.getDocumentState("new-doc")).toBeNull();
@@ -324,7 +324,7 @@ describe("TieredDocumentStorage", () => {
     const doc = await tiered.getDocument("doc1");
     expect(doc).not.toBeNull();
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("evictable");
+    expect(yDoc.get("text").toString()).toBe("evictable");
   });
 
   // ── Concurrent load dedup ────────────────────────────────────────────────
@@ -481,7 +481,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     const slowDoc = await slow.getDocument("doc1");
     expect(slowDoc).not.toBeNull();
     const yDoc = docFromStorageUpdate(slowDoc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("unstorage-test");
+    expect(yDoc.get("text").toString()).toBe("unstorage-test");
 
     await tiered[Symbol.asyncDispose]();
   });
@@ -543,12 +543,12 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
       afterFlush!.content.update as EncryptedUpdatePayload,
     );
     Y.applyUpdateV2(doc2, structureUpdate);
-    doc2.getText("text").insert(5, " world");
+    doc2.get("text").insert(5, " world");
     await tiered1.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc2)));
 
     // Verify fast tier has "hello world"
     const beforeCrash = await tiered1.getDocument("doc1");
-    expect(docFromStorageUpdate(beforeCrash!.content.update).getText("text").toString()).toBe(
+    expect(docFromStorageUpdate(beforeCrash!.content.update).get("text").toString()).toBe(
       "hello world",
     );
 
@@ -566,9 +566,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     // Should recover "hello" (the flushed state), not "hello world"
     const recovered = await tiered2.getDocument("doc1");
     expect(recovered).not.toBeNull();
-    const recoveredText = docFromStorageUpdate(recovered!.content.update)
-      .getText("text")
-      .toString();
+    const recoveredText = docFromStorageUpdate(recovered!.content.update).get("text").toString();
     expect(recoveredText).toBe("hello");
 
     await tiered2[Symbol.asyncDispose]();
@@ -604,16 +602,16 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
       decodeContentEncryptedPayload(recovered!.content.update as EncryptedUpdatePayload)
         .structureUpdate,
     );
-    base.getText("text").insert(3, "bbb");
+    base.get("text").insert(3, "bbb");
     await tiered2.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(base)));
 
     const merged = await tiered2.getDocument("doc1");
-    expect(docFromStorageUpdate(merged!.content.update).getText("text").toString()).toBe("aaabbb");
+    expect(docFromStorageUpdate(merged!.content.update).get("text").toString()).toBe("aaabbb");
 
     // Flush and verify slow tier has merged state
     await tiered2.flush("doc1");
     const slowDoc = await slow.getDocument("doc1");
-    expect(docFromStorageUpdate(slowDoc!.content.update).getText("text").toString()).toBe("aaabbb");
+    expect(docFromStorageUpdate(slowDoc!.content.update).get("text").toString()).toBe("aaabbb");
 
     await tiered2[Symbol.asyncDispose]();
   });
@@ -650,7 +648,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
       syncResult.content.update as EncryptedUpdatePayload,
     );
     if (structureUpdate.length > 0) Y.applyUpdateV2(clientDoc, structureUpdate);
-    expect(clientDoc.getText("text").toString()).toBe("sync-recover");
+    expect(clientDoc.get("text").toString()).toBe("sync-recover");
 
     // Sync with a client that already has the data → should get empty diff
     const fullSV = Y.encodeStateVector(clientDoc) as StateVector;
@@ -662,7 +660,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     const clientDoc2 = new Y.Doc();
     Y.applyUpdateV2(clientDoc2, Y.encodeStateAsUpdateV2(clientDoc));
     if (noopUpdate.length > 0) Y.applyUpdateV2(clientDoc2, noopUpdate);
-    expect(clientDoc2.getText("text").toString()).toBe("sync-recover");
+    expect(clientDoc2.get("text").toString()).toBe("sync-recover");
 
     await tiered2[Symbol.asyncDispose]();
   });
@@ -679,23 +677,23 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
 
     // Build up document incrementally with flushes between
     const doc = new Y.Doc();
-    doc.getText("text").insert(0, "one");
+    doc.get("text").insert(0, "one");
     await tiered.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc)));
     await tiered.flush("doc1");
 
     const sv1 = Y.encodeStateVector(doc);
-    doc.getText("text").insert(3, "-two");
+    doc.get("text").insert(3, "-two");
     await tiered.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc, sv1)));
     await tiered.flush("doc1");
 
     const sv2 = Y.encodeStateVector(doc);
-    doc.getText("text").insert(7, "-three");
+    doc.get("text").insert(7, "-three");
     await tiered.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc, sv2)));
     await tiered.flush("doc1");
 
     // Slow tier should have the fully merged state
     const slowDoc = await slow.getDocument("doc1");
-    expect(docFromStorageUpdate(slowDoc!.content.update).getText("text").toString()).toBe(
+    expect(docFromStorageUpdate(slowDoc!.content.update).get("text").toString()).toBe(
       "one-two-three",
     );
 
@@ -707,7 +705,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
       persistIntervalMs: 60_000,
     });
     const recovered = await tiered2.getDocument("doc1");
-    expect(docFromStorageUpdate(recovered!.content.update).getText("text").toString()).toBe(
+    expect(docFromStorageUpdate(recovered!.content.update).get("text").toString()).toBe(
       "one-two-three",
     );
 
@@ -743,7 +741,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     // doc-a should be recoverable
     const docA = await tiered2.getDocument("doc-a");
     expect(docA).not.toBeNull();
-    expect(docFromStorageUpdate(docA!.content.update).getText("text").toString()).toBe("flushed");
+    expect(docFromStorageUpdate(docA!.content.update).get("text").toString()).toBe("flushed");
 
     // doc-b should be gone
     const docB = await tiered2.getDocument("doc-b");
@@ -803,7 +801,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
 
     // Write, let it persist + evict
     const doc = new Y.Doc();
-    doc.getText("text").insert(0, "before-eviction");
+    doc.get("text").insert(0, "before-eviction");
     await tiered.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc)));
 
     await new Promise((r) => setTimeout(r, 5));
@@ -814,7 +812,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     // Reload by accessing
     const reloaded = await tiered.getDocument("doc1");
     expect(reloaded).not.toBeNull();
-    expect(docFromStorageUpdate(reloaded!.content.update).getText("text").toString()).toBe(
+    expect(docFromStorageUpdate(reloaded!.content.update).get("text").toString()).toBe(
       "before-eviction",
     );
 
@@ -826,11 +824,11 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
         .structureUpdate,
     );
     const sv = Y.encodeStateVector(base);
-    base.getText("text").insert(15, "-after");
+    base.get("text").insert(15, "-after");
     await tiered.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(base, sv)));
 
     const final = await tiered.getDocument("doc1");
-    expect(docFromStorageUpdate(final!.content.update).getText("text").toString()).toBe(
+    expect(docFromStorageUpdate(final!.content.update).get("text").toString()).toBe(
       "before-eviction-after",
     );
 
@@ -854,9 +852,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     await tiered.flush("doc1"); // second flush is a no-op (not dirty)
 
     const slowDoc = await slow.getDocument("doc1");
-    expect(docFromStorageUpdate(slowDoc!.content.update).getText("text").toString()).toBe(
-      "idempotent",
-    );
+    expect(docFromStorageUpdate(slowDoc!.content.update).get("text").toString()).toBe("idempotent");
 
     await tiered[Symbol.asyncDispose]();
   });
@@ -916,7 +912,7 @@ describe("TieredDocumentStorage (unstorage slow tier)", () => {
     const doc = await tiered.getDocument("doc1");
     expect(doc).not.toBeNull();
     const yDoc = docFromStorageUpdate(doc!.content.update);
-    expect(yDoc.getText("text").toString()).toBe("load-from-unstorage");
+    expect(yDoc.get("text").toString()).toBe("load-from-unstorage");
 
     await tiered[Symbol.asyncDispose]();
   });

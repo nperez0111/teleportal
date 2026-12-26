@@ -28,8 +28,8 @@ import {
   restoreContent,
   stripContent,
 } from "teleportal/protocol/encryption";
-import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protocols/awareness.js";
-import * as Y from "yjs";
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { getSyncTransactionOrigin, YDocSinkHandler, YDocSourceHandler } from "../ydoc";
 
 type EncryptionClientEvents = {

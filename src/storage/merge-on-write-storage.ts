@@ -1,4 +1,4 @@
-import * as Y from "yjs";
+import { mergeUpdatesV2 } from "../lib/protocol/y-updates";
 
 import type { VersionedUpdate } from "teleportal";
 import type { EncryptedUpdatePayload } from "../lib/protocol/encryption/encoding";
@@ -50,7 +50,7 @@ export class MergeOnWriteStorage extends AbstractDocumentStorage {
       let newSidecars: IndexedSidecar[];
 
       if (existing) {
-        merged = Y.mergeUpdatesV2([existing.update, decoded.structureUpdate]);
+        merged = mergeUpdatesV2([existing.update, decoded.structureUpdate]);
         newSidecars = applySidecarUpdate(existing.sidecars, incomingSidecars, decoded.compaction);
       } else {
         merged = decoded.structureUpdate;

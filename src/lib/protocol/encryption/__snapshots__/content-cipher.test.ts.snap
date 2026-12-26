@@ -5,9 +5,8 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "15b3frk": {
     "items": [
       {
-        "key": "\x00",
-        "type": "Format",
-        "value": null,
+        "length": 1,
+        "type": "Deleted",
       },
       {
         "str": "\x00\x00\x00\x00\x00\x00\x00\x00\x00",
@@ -65,7 +64,7 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "59z40m": {
     "mapKeys": {
       "4k2fbs": {
-        "childType": "YMap",
+        "childType": "YNode",
         "type": "Type",
       },
     },
@@ -97,7 +96,7 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "1tazgy5": {
     "items": [
       {
-        "childType": "YText",
+        "childType": "YNode",
         "children": {
           "items": [
             {
@@ -118,15 +117,15 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "10iouzp": {
     "items": [
       {
-        "childType": "YXmlElement",
+        "childType": "YNode",
         "children": {
           "items": [
             {
-              "childType": "YXmlElement",
+              "childType": "YNode",
               "children": {
                 "items": [
                   {
-                    "childType": "YXmlText",
+                    "childType": "YNode",
                     "children": {
                       "items": [
                         {
@@ -173,7 +172,10 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
         "type": "String",
       },
       {
-        "type": "Embed",
+        "type": "Any",
+        "values": [
+          null,
+        ],
       },
     ],
   },
@@ -185,15 +187,15 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "10iouzp": {
     "items": [
       {
-        "childType": "YXmlElement",
+        "childType": "YNode",
         "children": {
           "items": [
             {
-              "childType": "YXmlElement",
+              "childType": "YNode",
               "children": {
                 "items": [
                   {
-                    "childType": "YXmlText",
+                    "childType": "YNode",
                     "children": {
                       "items": [
                         {
@@ -231,9 +233,8 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "15b3frk": {
     "items": [
       {
-        "key": "\x00",
-        "type": "Format",
-        "value": null,
+        "length": 1,
+        "type": "Deleted",
       },
       {
         "str": "\x00\x00\x00\x00\x00\x00\x00\x00\x00",
@@ -249,7 +250,10 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
         "type": "String",
       },
       {
-        "type": "Embed",
+        "type": "Any",
+        "values": [
+          null,
+        ],
       },
     ],
   },
@@ -270,7 +274,7 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
   "1tazgy5": {
     "items": [
       {
-        "childType": "YText",
+        "childType": "YNode",
         "children": {
           "items": [
             {
@@ -298,7 +302,7 @@ exports[`content-cipher metadata strings are not leaked in structure update serv
         ],
       },
       "8n590r": {
-        "childType": "YMap",
+        "childType": "YNode",
         "type": "Type",
       },
       "ri95v9": {

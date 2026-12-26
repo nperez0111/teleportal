@@ -1,5 +1,5 @@
-import { Awareness } from "y-protocols/awareness";
-import * as Y from "yjs";
+import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import type { ClientContext, Transport } from "teleportal";
 import type { Connection } from "../types";
 import { Provider, type DefaultTransportProperties, type ProviderOptions } from "../provider";

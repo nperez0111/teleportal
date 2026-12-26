@@ -1,5 +1,6 @@
+import { mergeUpdatesV2 } from "../y-updates";
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { generateEncryptionKey, encryptUpdate, decryptUpdate } from "teleportal/encryption-key";
 import {
   encryptUpdateContent,
@@ -47,9 +48,9 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
     it("round-trips a V1 update back to the identical doc state (V1 output)", async () => {
       const key = await generateEncryptionKey();
       const src = makeDoc((d) => {
-        d.getText("t").insert(0, "Hello secret World");
-        d.getMap("m").set("password", "hunter2");
-        d.getArray("a").insert(0, [1, "two", true, null]);
+        d.get("t").insert(0, "Hello secret World");
+        d.get("m").setAttr("password", "hunter2");
+        d.get("a").insert(0, [1, "two", true, null]);
       });
       const original = v1(src);
 
@@ -58,9 +59,9 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
       const out = new Y.Doc();
       Y.applyUpdate(out, decrypted);
-      expect(out.getText("t").toString()).toBe("Hello secret World");
-      expect(out.getMap("m").get("password")).toBe("hunter2");
-      expect(out.getArray("a").toArray()).toEqual([1, "two", true, null]);
+      expect(out.get("t").toString()).toBe("Hello secret World");
+      expect(out.get("m").getAttr("password")).toBe("hunter2");
+      expect(out.get("a").toArray()).toEqual([1, "two", true, null]);
       // State vector is preserved
       expect(Y.encodeStateVector(out)).toEqual(Y.encodeStateVector(src));
     });
@@ -68,8 +69,8 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
     it("round-trips a V2 update back to the identical doc state (V2 output)", async () => {
       const key = await generateEncryptionKey();
       const src = makeDoc((d) => {
-        d.getText("t").insert(0, "V2 secret");
-        d.getText("t").format(0, 2, { bold: true });
+        d.get("t").insert(0, "V2 secret");
+        d.get("t").format(0, 2, { bold: true });
       });
       const original = v2(src);
 
@@ -78,16 +79,16 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
       const out = new Y.Doc();
       Y.applyUpdateV2(out, decrypted);
-      expect(out.getText("t").toDelta()).toEqual([
-        { insert: "V2", attributes: { bold: true } },
-        { insert: " secret" },
+      expect(out.get("t").toDelta().toJSON().children).toEqual([
+        { type: "insert", insert: "V2", format: { bold: true } },
+        { type: "insert", insert: " secret" },
       ]);
       expect(Y.encodeStateVector(out)).toEqual(Y.encodeStateVector(src));
     });
 
     it("can cross versions: V1 input -> V1 output is byte-exact with original", async () => {
       const key = await generateEncryptionKey();
-      const src = makeDoc((d) => d.getText("t").insert(0, "cross-version"));
+      const src = makeDoc((d) => d.get("t").insert(0, "cross-version"));
       const original = v1(src);
 
       const encrypted = await encryptUpdateContent(key, original, 1);
@@ -99,7 +100,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
     it("structure update never contains the plaintext content", async () => {
       const key = await generateEncryptionKey();
-      const src = makeDoc((d) => d.getText("t").insert(0, "TOP-SECRET-VALUE"));
+      const src = makeDoc((d) => d.get("t").insert(0, "TOP-SECRET-VALUE"));
       const encrypted = await encryptUpdateContent(key, v1(src), 1);
       const asStr = Buffer.from(encrypted.structureUpdate).toString("utf-8");
       expect(asStr).not.toContain("TOP-SECRET-VALUE");
@@ -112,7 +113,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
     it("decryptUpdateContent throws (AES-GCM auth failure) with the wrong key", async () => {
       const key1 = await generateEncryptionKey();
       const key2 = await generateEncryptionKey();
-      const src = makeDoc((d) => d.getText("t").insert(0, "Secret"));
+      const src = makeDoc((d) => d.get("t").insert(0, "Secret"));
       const encrypted = await encryptUpdateContent(key1, v1(src), 1);
       await expect(decryptUpdateContent(key2, encrypted, 1)).rejects.toThrow(/Decryption failed/);
     });
@@ -120,7 +121,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
     it("decryptContentPayload throws with the wrong key", async () => {
       const key1 = await generateEncryptionKey();
       const key2 = await generateEncryptionKey();
-      const src = makeDoc((d) => d.getText("t").insert(0, "Secret"));
+      const src = makeDoc((d) => d.get("t").insert(0, "Secret"));
       const enc = await encryptUpdateContent(key1, v1(src), 1);
       await expect(
         decryptContentPayload(key2, enc.structureUpdate, [enc.encryptedSidecar], 1),
@@ -134,8 +135,8 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
     it("encrypts a V2 update to a payload and round-trips via decode + decrypt", async () => {
       const key = await generateEncryptionKey();
       const src = makeDoc((d) => {
-        d.getText("t").insert(0, "payload content");
-        d.getMap("m").set("k", "v");
+        d.get("t").insert(0, "payload content");
+        d.get("m").setAttr("k", "v");
       });
       const payloadBytes = await encryptToContentPayload(key, v2(src));
 
@@ -151,8 +152,8 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       );
       const out = new Y.Doc();
       Y.applyUpdateV2(out, decrypted);
-      expect(out.getText("t").toString()).toBe("payload content");
-      expect(out.getMap("m").get("k")).toBe("v");
+      expect(out.get("t").toString()).toBe("payload content");
+      expect(out.get("m").getAttr("k")).toBe("v");
     });
 
     // ── Scenario 3: multiple independent updates -> merged structure + sidecars
@@ -161,16 +162,16 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       const key = await generateEncryptionKey();
 
       // Three independent docs (distinct client IDs) each contributing a root type.
-      const docA = makeDoc((d) => d.getText("ta").insert(0, "alpha text"), 11);
-      const docB = makeDoc((d) => d.getMap("mb").set("beta", "beta-value"), 22);
-      const docC = makeDoc((d) => d.getArray("ac").insert(0, ["gamma", 99]), 33);
+      const docA = makeDoc((d) => d.get("ta").insert(0, "alpha text"), 11);
+      const docB = makeDoc((d) => d.get("mb").setAttr("beta", "beta-value"), 22);
+      const docC = makeDoc((d) => d.get("ac").insert(0, ["gamma", 99]), 33);
 
       const encA = await encryptUpdateContent(key, v2(docA), 2);
       const encB = await encryptUpdateContent(key, v2(docB), 2);
       const encC = await encryptUpdateContent(key, v2(docC), 2);
 
       // Server merges the structure updates with Y.js.
-      const mergedStructure = Y.mergeUpdatesV2([
+      const mergedStructure = mergeUpdatesV2([
         encA.structureUpdate,
         encB.structureUpdate,
         encC.structureUpdate,
@@ -185,18 +186,18 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
       const out = new Y.Doc();
       Y.applyUpdateV2(out, decrypted);
-      expect(out.getText("ta").toString()).toBe("alpha text");
-      expect(out.getMap("mb").get("beta")).toBe("beta-value");
-      expect(out.getArray("ac").toArray()).toEqual(["gamma", 99]);
+      expect(out.get("ta").toString()).toBe("alpha text");
+      expect(out.get("mb").getAttr("beta")).toBe("beta-value");
+      expect(out.get("ac").toArray()).toEqual(["gamma", 99]);
     });
 
     it("merged sidecar order does not matter for reconstruction", async () => {
       const key = await generateEncryptionKey();
-      const docA = makeDoc((d) => d.getText("ta").insert(0, "alpha"), 11);
-      const docB = makeDoc((d) => d.getText("tb").insert(0, "beta"), 22);
+      const docA = makeDoc((d) => d.get("ta").insert(0, "alpha"), 11);
+      const docB = makeDoc((d) => d.get("tb").insert(0, "beta"), 22);
       const encA = await encryptUpdateContent(key, v2(docA), 2);
       const encB = await encryptUpdateContent(key, v2(docB), 2);
-      const merged = Y.mergeUpdatesV2([encA.structureUpdate, encB.structureUpdate]);
+      const merged = mergeUpdatesV2([encA.structureUpdate, encB.structureUpdate]);
 
       // Reversed sidecar order
       const decrypted = await decryptContentPayload(
@@ -207,8 +208,8 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       );
       const out = new Y.Doc();
       Y.applyUpdateV2(out, decrypted);
-      expect(out.getText("ta").toString()).toBe("alpha");
-      expect(out.getText("tb").toString()).toBe("beta");
+      expect(out.get("ta").toString()).toBe("alpha");
+      expect(out.get("tb").toString()).toBe("beta");
     });
   });
 
@@ -292,7 +293,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
     it("returns null for 1 sidecar", async () => {
       const key = await generateEncryptionKey();
-      const src = makeDoc((d) => d.getText("t").insert(0, "x"));
+      const src = makeDoc((d) => d.get("t").insert(0, "x"));
       const enc = await encryptUpdateContent(key, v2(src), 2);
       expect(await compactSidecars(key, [enc.encryptedSidecar])).toBeNull();
     });
@@ -305,13 +306,13 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       // single ContentString item at clock 0, so all three sidecars carry an
       // overlapping entry keyed `1:0` whose data grows. Compaction must
       // collapse them to one entry holding the latest (full) content.
-      const doc = makeDoc((d) => d.getText("t").insert(0, "Hello"), 1);
+      const doc = makeDoc((d) => d.get("t").insert(0, "Hello"), 1);
       const snap1 = await encryptUpdateContent(key, v2(doc), 2);
 
-      doc.getText("t").insert(5, " World");
+      doc.get("t").insert(5, " World");
       const snapFull2 = await encryptUpdateContent(key, v2(doc), 2);
 
-      doc.getText("t").insert(11, "!!!");
+      doc.get("t").insert(11, "!!!");
       const snapFull3 = await encryptUpdateContent(key, v2(doc), 2);
 
       // The latest full-state structure update covers the final document.
@@ -343,7 +344,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       const restored = restoreContent(finalStructure, decoded, 2);
       const out = new Y.Doc();
       Y.applyUpdateV2(out, restored);
-      expect(out.getText("t").toString()).toBe("Hello World!!!");
+      expect(out.get("t").toString()).toBe("Hello World!!!");
 
       // Index reflects the single deduped entry for client 1, covering the
       // full 14-char "Hello World!!!" run (clocks 0-13).
@@ -354,8 +355,8 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       const key = await generateEncryptionKey();
 
       // Two clients, each contributing a contiguous run (one item at clock 0).
-      const docA = makeDoc((d) => d.getText("ta").insert(0, "alpha"), 1);
-      const docB = makeDoc((d) => d.getText("tb").insert(0, "beta"), 2);
+      const docA = makeDoc((d) => d.get("ta").insert(0, "alpha"), 1);
+      const docB = makeDoc((d) => d.get("tb").insert(0, "beta"), 2);
       const a = await encryptUpdateContent(key, v2(docA), 2);
       const b = await encryptUpdateContent(key, v2(docB), 2);
 
@@ -420,9 +421,9 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
 
     it("end-to-end: real compaction output survives the payload round trip", async () => {
       const key = await generateEncryptionKey();
-      const doc = makeDoc((d) => d.getText("t").insert(0, "abc"), 5);
+      const doc = makeDoc((d) => d.get("t").insert(0, "abc"), 5);
       const s1 = await encryptUpdateContent(key, v2(doc), 2);
-      doc.getText("t").insert(3, "def");
+      doc.get("t").insert(3, "def");
       const s2 = await encryptUpdateContent(key, v2(doc), 2);
       const compacted = (await compactSidecars(key, [s1.encryptedSidecar, s2.encryptedSidecar]))!;
 
@@ -446,7 +447,7 @@ describe("content-cipher: high-level encryption + sidecar compaction", () => {
       const restored = await decryptContentPayload(key, decoded.structureUpdate, [comp.sidecar], 2);
       const out = new Y.Doc();
       Y.applyUpdateV2(out, restored);
-      expect(out.getText("t").toString()).toBe("abcdef");
+      expect(out.get("t").toString()).toBe("abcdef");
       expect(comp.index).toEqual(compacted.index);
       expect(Buffer.from(comp.hash)).toEqual(Buffer.from(compacted.hash));
     });

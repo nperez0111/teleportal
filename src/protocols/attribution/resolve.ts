@@ -2,7 +2,7 @@
  * Client-side range -> attribution resolution.
  *
  * Attribution is keyed by CRDT operation IDs (clientID, clock), but clients
- * think in terms of content positions (e.g. character offsets in a Y.Text).
+ * think in terms of content positions (e.g. character offsets in a Y.Node).
  * These helpers map a position range to operation IDs by walking the local Y
  * type, then look those IDs up in a decoded ContentMap.
  *
@@ -12,7 +12,7 @@
  */
 
 import { equalityDeep } from "lib0/function";
-import type * as Y from "yjs";
+import type * as Y from "@y/y";
 import { attrsToRecord, type ContentMap } from "teleportal/attribution";
 import type { AttributedSegment } from "./methods";
 
@@ -33,10 +33,7 @@ export interface RangeId {
  * position. Falls back to `type._start` at position 0 when no markers exist.
  * Read-only — does not mutate the marker cache.
  */
-function findNearestMarker(
-  type: Y.AbstractType<any>,
-  index: number,
-): { item: Y.Item | null; pos: number } {
+function findNearestMarker(type: Y.Node, index: number): { item: Y.Item | null; pos: number } {
   const markers = (type as any)._searchMarker as Array<{ p: Y.Item; index: number }> | null;
   if (!markers || markers.length === 0 || index === 0) {
     return { item: type._start, pos: 0 };
@@ -83,11 +80,7 @@ function findNearestMarker(
  * Uses Y.js's internal search markers when available to skip ahead instead of
  * always walking from `type._start`.
  */
-export function collectRangeIds(
-  type: Y.AbstractType<any>,
-  index: number,
-  length: number,
-): RangeId[] {
+export function collectRangeIds(type: Y.Node, index: number, length: number): RangeId[] {
   const ids: RangeId[] = [];
   const end = index + length;
 
@@ -123,11 +116,7 @@ export function collectRangeIds(
  * anchored to the visible position immediately before it (or `index` if
  * there is no preceding visible item in the range).
  */
-export function collectDeletedRangeIds(
-  type: Y.AbstractType<any>,
-  index: number,
-  length: number,
-): RangeId[] {
+export function collectDeletedRangeIds(type: Y.Node, index: number, length: number): RangeId[] {
   const ids: RangeId[] = [];
   const end = index + length;
 
@@ -194,7 +183,7 @@ function mergeSegments(segments: AttributedSegment[]): AttributedSegment[] {
  * enabled) is omitted from the result.
  */
 export function resolveRangeAttribution(
-  type: Y.AbstractType<any>,
+  type: Y.Node,
   index: number,
   length: number,
   contentMap: ContentMap,
@@ -228,7 +217,7 @@ export function resolveRangeAttribution(
  * occurred, with userId/timestamp from `contentMap.deletes`.
  */
 export function resolveDeletedRangeAttribution(
-  type: Y.AbstractType<any>,
+  type: Y.Node,
   index: number,
   length: number,
   contentMap: ContentMap,

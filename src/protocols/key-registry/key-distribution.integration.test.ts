@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import crossws from "crossws/adapters/bun";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { deriveWrappingKey, importWrappingKey, registryKey } from "teleportal/encryption-key";
 import { InMemoryPubSub, type ServerContext } from "teleportal";
 import { MemoryDocumentStorage } from "teleportal/storage";
@@ -44,22 +44,20 @@ function waitForContent(
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(
-        new Error(`Timed out waiting for content. Current: "${ydoc.getText(field).toString()}"`),
-      );
+      reject(new Error(`Timed out waiting for content. Current: "${ydoc.get(field).toString()}"`));
     }, timeoutMs);
     const cleanup = () => {
       clearTimeout(timer);
-      ydoc.getText(field).unobserve(check);
+      ydoc.get(field).unobserve(check);
     };
     const check = () => {
-      const text = ydoc.getText(field).toString();
+      const text = ydoc.get(field).toString();
       if (predicate(text)) {
         cleanup();
         resolve(text);
       }
     };
-    ydoc.getText(field).observe(check);
+    ydoc.get(field).observe(check);
     check();
   });
 }
@@ -192,7 +190,7 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     await waitForSync(pA);
 
     // Alice writes encrypted content.
-    pA.doc.getText("body").insert(0, "hello from alice");
+    pA.doc.get("body").insert(0, "hello from alice");
     await new Promise((r) => setTimeout(r, 1));
 
     // Bob connects with his own registry-resolved key.
@@ -222,7 +220,7 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     );
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "hello");
+    pA.doc.get("body").insert(0, "hello");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProviderWithRegistryKey(
@@ -234,12 +232,12 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     await waitForContent(pB.doc, "body", (t) => t === "hello");
 
     // Bob appends.
-    pB.doc.getText("body").insert(5, " world");
+    pB.doc.get("body").insert(5, " world");
     const textA = await waitForContent(pA.doc, "body", (t) => t === "hello world");
     expect(textA).toBe("hello world");
 
     // Alice appends.
-    pA.doc.getText("body").insert(11, "!");
+    pA.doc.get("body").insert(11, "!");
     const textB = await waitForContent(pB.doc, "body", (t) => t === "hello world!");
     expect(textB).toBe("hello world!");
   });
@@ -259,8 +257,8 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     );
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "line 1");
-    pA.doc.getText("title").insert(0, "My Document");
+    pA.doc.get("body").insert(0, "line 1");
+    pA.doc.get("title").insert(0, "My Document");
     await new Promise((r) => setTimeout(r, 1));
 
     // Grant bob after Alice has already written content.
@@ -298,7 +296,7 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     await waitForSync(pA);
 
     const secret = "top secret data that the server must not see";
-    pA.doc.getText("body").insert(0, secret);
+    pA.doc.get("body").insert(0, secret);
     await new Promise((r) => setTimeout(r, 1));
 
     // Inspect the server-side storage directly.
@@ -329,7 +327,7 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     );
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "base");
+    pA.doc.get("body").insert(0, "base");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProviderWithRegistryKey(
@@ -341,14 +339,14 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     await waitForContent(pB.doc, "body", (t) => t === "base");
 
     // Both edit concurrently.
-    pA.doc.getText("body").insert(0, "A:");
-    pB.doc.getText("body").insert(4, ":B");
+    pA.doc.get("body").insert(0, "A:");
+    pB.doc.get("body").insert(4, ":B");
 
     // Wait for convergence.
     await waitForContent(pA.doc, "body", (t) => t.includes("A:") && t.includes(":B"));
     await waitForContent(pB.doc, "body", (t) => t.includes("A:") && t.includes(":B"));
 
-    expect(pA.doc.getText("body").toString()).toBe(pB.doc.getText("body").toString());
+    expect(pA.doc.get("body").toString()).toBe(pB.doc.get("body").toString());
   });
 
   it("wrapping key derived server-side matches the one from HTTP mint", async () => {
@@ -388,7 +386,7 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     );
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "start");
+    pA.doc.get("body").insert(0, "start");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProviderWithRegistryKey(
@@ -408,17 +406,17 @@ describe("key-registry distribution: two encrypted clients via WebSocket", () =>
     await waitForContent(pC.doc, "body", (t) => t === "start");
 
     // Each client appends.
-    pA.doc.getText("body").insert(5, "-A");
-    pB.doc.getText("body").insert(5, "-B");
-    pC.doc.getText("body").insert(5, "-C");
+    pA.doc.get("body").insert(5, "-A");
+    pB.doc.get("body").insert(5, "-B");
+    pC.doc.get("body").insert(5, "-C");
 
     const hasSuffix = (t: string) => t.includes("-A") && t.includes("-B") && t.includes("-C");
     await waitForContent(pA.doc, "body", hasSuffix);
     await waitForContent(pB.doc, "body", hasSuffix);
     await waitForContent(pC.doc, "body", hasSuffix);
 
-    const final = pA.doc.getText("body").toString();
-    expect(pB.doc.getText("body").toString()).toBe(final);
-    expect(pC.doc.getText("body").toString()).toBe(final);
+    const final = pA.doc.get("body").toString();
+    expect(pB.doc.get("body").toString()).toBe(final);
+    expect(pC.doc.get("body").toString()).toBe(final);
   });
 });

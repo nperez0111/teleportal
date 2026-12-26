@@ -1,5 +1,6 @@
+import { mergeUpdatesV2 } from "../lib/protocol/y-updates";
 import { describe, expect, it, beforeEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { DirectConnection as Connection } from "./connection";
 import { createMemoryTransportPair, type MemoryTransportHandle } from "./transports/memory";
 import { DocMessage } from "teleportal";
@@ -84,7 +85,7 @@ async function flushMicrotasks(count = 5) {
 /**
  * Build a content-encrypted payload from a sequence of text inserts on a
  * single doc. Each call uses the SAME clientId/doc so that the resulting
- * V2 structure updates form a clean causal chain that Y.mergeUpdatesV2 (and
+ * V2 structure updates form a clean causal chain that mergeUpdatesV2 (and
  * applying individually) can reconstruct identically.
  */
 async function buildEncryptedPayload(
@@ -128,11 +129,11 @@ function makeEncDocUpdate(
 // ---------------------------------------------------------------------------
 
 describe("mergeContentEncryptedPayloads (direct)", () => {
-  it("merges multiple content-encrypted payloads: structureUpdate equals Y.mergeUpdatesV2 of parts and sidecars concat in order", async () => {
+  it("merges multiple content-encrypted payloads: structureUpdate equals mergeUpdatesV2 of parts and sidecars concat in order", async () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
 
     const a = await buildEncryptedPayload(key, doc, () => text.insert(0, "hello "));
     const b = await buildEncryptedPayload(key, doc, () => text.insert(6, "world "));
@@ -142,8 +143,8 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     const merged = mergeContentEncryptedPayloads([a.payload, b.payload, c.payload]);
     const decodedMerged = decodeContentEncryptedPayload(merged);
 
-    // structureUpdate equals Y.mergeUpdatesV2 of the parts' structure updates
-    const expectedStructure = Y.mergeUpdatesV2(decodedParts.map((d) => d.structureUpdate));
+    // structureUpdate equals mergeUpdatesV2 of the parts' structure updates
+    const expectedStructure = mergeUpdatesV2(decodedParts.map((d) => d.structureUpdate));
     expect(decodedMerged.structureUpdate).toEqual(expectedStructure);
 
     // encryptedSidecars are the concatenation of all parts' sidecars, order preserved
@@ -158,7 +159,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
 
   it("returns a single payload unchanged (same reference, no re-encode)", () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "solo");
+    doc.get("t").insert(0, "solo");
     const only = plainPayload(Y.encodeStateAsUpdateV2(doc));
 
     const merged = mergeContentEncryptedPayloads([only]);
@@ -179,7 +180,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
 
     // Author doc: three sequential edits
     const author = new Y.Doc();
-    const text = author.getText("t");
+    const text = author.get("t");
     const a = await buildEncryptedPayload(key, author, () => text.insert(0, "Lorem "));
     const b = await buildEncryptedPayload(key, author, () => text.insert(6, "ipsum "));
     const c = await buildEncryptedPayload(key, author, () => text.insert(12, "dolor"));
@@ -202,8 +203,8 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     const mergedDoc = new Y.Doc();
     Y.applyUpdateV2(mergedDoc, cleartext);
 
-    expect(mergedDoc.getText("t").toString()).toBe("Lorem ipsum dolor");
-    expect(mergedDoc.getText("t").toString()).toBe(refDoc.getText("t").toString());
+    expect(mergedDoc.get("t").toString()).toBe("Lorem ipsum dolor");
+    expect(mergedDoc.get("t").toString()).toBe(refDoc.get("t").toString());
     // Full state vectors match => identical CRDT state, not just identical text.
     expect(Y.encodeStateVector(mergedDoc)).toEqual(Y.encodeStateVector(refDoc));
   });
@@ -212,7 +213,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
 
     const a = await buildEncryptedPayload(key, doc, () => text.insert(0, "A"));
     const b = await buildEncryptedPayload(key, doc, () => text.insert(1, "B"));
@@ -242,7 +243,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     );
     const out = new Y.Doc();
     Y.applyUpdateV2(out, cleartext);
-    expect(out.getText("t").toString()).toBe("ABC");
+    expect(out.get("t").toString()).toBe("ABC");
   });
 
   // ── EDGE CASE: zero-length structureUpdate payloads ──────────────────────
@@ -250,7 +251,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
   // getEmptyContentEncryptedPayload() (encoding.ts) emits a zero-length
   // structureUpdate, and document-storage.ts uses it as a real update for empty
   // docs. mergeContentEncryptedPayloads must therefore tolerate a zero-length
-  // structureUpdate interspersed in the batch: Y.mergeUpdatesV2 cannot parse a
+  // structureUpdate interspersed in the batch: mergeUpdatesV2 cannot parse a
   // zero-byte V2 update, so empty structure updates are dropped before merging
   // while their (absent) sidecars contribute nothing. A *real* empty V2 update
   // is 13 bytes (Y.encodeStateAsUpdateV2(new Y.Doc())), not zero-length.
@@ -259,7 +260,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const doc = new Y.Doc();
-    const real = await buildEncryptedPayload(key, doc, () => doc.getText("t").insert(0, "data"));
+    const real = await buildEncryptedPayload(key, doc, () => doc.get("t").insert(0, "data"));
     const empty1 = plainPayload(new Uint8Array(0));
     const empty2 = plainPayload(new Uint8Array(0));
 
@@ -274,7 +275,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     );
     const out = new Y.Doc();
     Y.applyUpdateV2(out, cleartext);
-    expect(out.getText("t").toString()).toBe("data");
+    expect(out.get("t").toString()).toBe("data");
   });
 
   it("returns an empty structureUpdate when merging two all-empty payloads", () => {
@@ -295,7 +296,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     const emptyDocPayload = plainPayload(realEmptyDocUpdate);
 
     const doc = new Y.Doc();
-    const real = await buildEncryptedPayload(key, doc, () => doc.getText("t").insert(0, "data"));
+    const real = await buildEncryptedPayload(key, doc, () => doc.get("t").insert(0, "data"));
 
     // This form (non-zero-length structure) merges cleanly.
     const merged = mergeContentEncryptedPayloads([emptyDocPayload, real.payload]);
@@ -309,7 +310,7 @@ describe("mergeContentEncryptedPayloads (direct)", () => {
     );
     const out = new Y.Doc();
     Y.applyUpdateV2(out, cleartext);
-    expect(out.getText("t").toString()).toBe("data");
+    expect(out.get("t").toString()).toBe("data");
   });
 });
 
@@ -328,7 +329,7 @@ describe("Connection batching of content-encrypted payloads", () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const author = new Y.Doc();
-    const text = author.getText("t");
+    const text = author.get("t");
     const a = await buildEncryptedPayload(key, author, () => text.insert(0, "foo "));
     const b = await buildEncryptedPayload(key, author, () => text.insert(4, "bar "));
     const c = await buildEncryptedPayload(key, author, () => text.insert(8, "baz"));
@@ -368,14 +369,14 @@ describe("Connection batching of content-encrypted payloads", () => {
     );
     const out = new Y.Doc();
     Y.applyUpdateV2(out, cleartext);
-    expect(out.getText("t").toString()).toBe("foo bar baz");
+    expect(out.get("t").toString()).toBe("foo bar baz");
 
     await conn.destroy();
   });
 
   it("sends a single buffered encrypted update unchanged (identical payload bytes, no re-encode)", async () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "solo-update");
+    doc.get("t").insert(0, "solo-update");
     const payload = plainPayload(Y.encodeStateAsUpdateV2(doc));
 
     const timer = new FakeTimer();
@@ -412,8 +413,8 @@ describe("Connection batching of content-encrypted payloads", () => {
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const docA = new Y.Doc();
     const docB = new Y.Doc();
-    const a = await buildEncryptedPayload(key, docA, () => docA.getText("t").insert(0, "AAA"));
-    const b = await buildEncryptedPayload(key, docB, () => docB.getText("t").insert(0, "BBB"));
+    const a = await buildEncryptedPayload(key, docA, () => docA.get("t").insert(0, "AAA"));
+    const b = await buildEncryptedPayload(key, docB, () => docB.get("t").insert(0, "BBB"));
 
     const timer = new FakeTimer();
     const conn = new Connection({
@@ -474,7 +475,7 @@ describe("Connection batching of content-encrypted payloads", () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const author = new Y.Doc();
-    const text = author.getText("t");
+    const text = author.get("t");
     const a = await buildEncryptedPayload(key, author, () => text.insert(0, "x"));
     const b = await buildEncryptedPayload(key, author, () => text.insert(1, "y"));
     const c = await buildEncryptedPayload(key, author, () => text.insert(2, "z"));
@@ -514,14 +515,14 @@ describe("Connection batching of content-encrypted payloads", () => {
     );
     const out = new Y.Doc();
     Y.applyUpdateV2(out, cleartext);
-    expect(out.getText("t").toString()).toBe("xyz");
+    expect(out.get("t").toString()).toBe("xyz");
 
     await conn.destroy();
   });
 
   it("flushSync() returns number of batched messages and sends them immediately", async () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     const [clientTransport] = createMemoryTransportPair();
     const timer = new FakeTimer();
     const conn = new Connection({
@@ -564,7 +565,7 @@ describe("Connection batching of content-encrypted payloads", () => {
 
   it("flushAsync() flushes batched messages and waits for in-flight to clear", async () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     const [clientTransport] = createMemoryTransportPair();
     const timer = new FakeTimer();
     const conn = new Connection({

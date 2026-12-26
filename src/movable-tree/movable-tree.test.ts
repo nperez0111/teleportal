@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import * as prng from "lib0/prng";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { type EncodedOp, MovableTree, ROOT, TRASH, type TreeNode } from "./movable-tree";
 
 const syncBothWays = (a: Y.Doc, b: Y.Doc) => {
@@ -57,24 +57,24 @@ const expectTreeInvariants = (tree: MovableTree<Meta>) => {
   }
 };
 
-describe("naive Y.Map parent-pointer tree (negative control)", () => {
+describe("naive Y.Node parent-pointer tree (negative control)", () => {
   it("converges to a cycle under concurrent conflicting moves", () => {
     const docA = new Y.Doc();
     const docB = new Y.Doc();
-    docA.getMap<string>("tree").set("A", "root");
-    docA.getMap<string>("tree").set("B", "root");
+    docA.get("tree").setAttr("A", "root");
+    docA.get("tree").setAttr("B", "root");
     syncBothWays(docA, docB);
 
     // Offline, each doc makes a move that is individually valid:
-    docA.getMap<string>("tree").set("A", "B");
-    docB.getMap<string>("tree").set("B", "A");
+    docA.get("tree").setAttr("A", "B");
+    docB.get("tree").setAttr("B", "A");
     syncBothWays(docA, docB);
 
     // Both replicas converge (Y.js guarantees that much)...
-    expect(docA.getMap("tree").toJSON()).toEqual(docB.getMap("tree").toJSON());
+    expect(docA.get("tree").getAttrs()).toEqual(docB.get("tree").getAttrs());
 
     // ...but the converged state is not a tree: A -> B -> A.
-    const parents = new Map(Object.entries(docA.getMap<string>("tree").toJSON()));
+    const parents = new Map(Object.entries(docA.get("tree").getAttrs()));
     expect(hasCycle(parents, "A")).toBe(true);
   });
 });
@@ -180,7 +180,7 @@ describe("MovableTree ignored operations", () => {
       [100, 2, ROOT, "a", { name: "evil" }],
       [101, 2, TRASH, "a", { name: "evil" }],
     ];
-    docs[1]!.getArray<EncodedOp<Meta>>("movable-tree").push(crafted);
+    docs[1]!.get("movable-tree").push(crafted);
     syncBothWays(docs[0]!, docs[1]!);
 
     for (const tree of trees) {
@@ -259,7 +259,7 @@ describe("MovableTree out-of-order and duplicate delivery", () => {
     const b = reference.root.createChild({ name: "b" }, "b");
     a.moveTo(b);
     b.setMeta({ name: "b2" });
-    const ops = docs[0]!.getArray<EncodedOp<Meta>>("movable-tree").toArray();
+    const ops = docs[0]!.get("movable-tree").toArray();
     expect(ops.length).toBe(4);
 
     // Deliver the ops to a fresh replica newest-first, one transaction each,
@@ -267,7 +267,7 @@ describe("MovableTree out-of-order and duplicate delivery", () => {
     const doc = new Y.Doc();
     const tree = new MovableTree<Meta>(doc, { replicaId: 9 });
     for (const op of [...ops].reverse()) {
-      doc.getArray<EncodedOp<Meta>>("movable-tree").push([op]);
+      doc.get("movable-tree").push([op]);
     }
     expect(tree.toJSON()).toEqual(reference.toJSON());
     expect(tree.getNode("a")!.parent!.id).toBe("b");
@@ -277,7 +277,7 @@ describe("MovableTree out-of-order and duplicate delivery", () => {
     const doc2 = new Y.Doc();
     const tree2 = new MovableTree<Meta>(doc2, { replicaId: 10 });
     for (const index of [2, 0, 3, 1]) {
-      doc2.getArray<EncodedOp<Meta>>("movable-tree").push([ops[index]!]);
+      doc2.get("movable-tree").push([ops[index]!]);
     }
     expect(tree2.toJSON()).toEqual(reference.toJSON());
   });

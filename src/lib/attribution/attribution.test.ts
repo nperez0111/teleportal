@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { UpdateV2 } from "teleportal";
 import {
   IdMap,
@@ -114,7 +114,7 @@ describe("ContentIds", () => {
 describe("createContentIdsFromUpdate", () => {
   it("extracts insert ranges from a Y.js update", () => {
     const doc = new Y.Doc();
-    doc.getText("test").insert(0, "hello world");
+    doc.get("test").insert(0, "hello world");
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const ids = createContentIdsFromUpdate({ version: 2, data: update as UpdateV2 });
@@ -128,8 +128,8 @@ describe("createContentIdsFromUpdate", () => {
 
   it("extracts delete set from a Y.js update", () => {
     const doc = new Y.Doc();
-    doc.getText("test").insert(0, "hello");
-    doc.getText("test").delete(0, 3);
+    doc.get("test").insert(0, "hello");
+    doc.get("test").delete(0, 3);
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const ids = createContentIdsFromUpdate({ version: 2, data: update as UpdateV2 });
@@ -141,9 +141,9 @@ describe("createContentIdsFromUpdate", () => {
   it("handles multi-client updates", () => {
     const doc1 = new Y.Doc();
     const doc2 = new Y.Doc();
-    doc1.getText("t").insert(0, "aaa");
+    doc1.get("t").insert(0, "aaa");
     Y.applyUpdateV2(doc2, Y.encodeStateAsUpdateV2(doc1));
-    doc2.getText("t").insert(3, "bbb");
+    doc2.get("t").insert(3, "bbb");
     Y.applyUpdateV2(doc1, Y.encodeStateAsUpdateV2(doc2));
 
     const update = Y.encodeStateAsUpdateV2(doc1);
@@ -221,8 +221,10 @@ describe("ContentMap", () => {
     );
 
     const merged = mergeContentMaps([map1, map2]);
-    const filtered = filterContentMap(merged, (attrs) =>
-      attrs.some((a) => a.name === "insert" && a.val === "user-1"),
+    const filtered = filterContentMap(
+      merged,
+      (attrs) => attrs.some((a) => a.name === "insert" && a.val === "user-1"),
+      () => false,
     );
 
     expect(filtered.inserts.has(1, 0)).toBe(true);
@@ -571,7 +573,7 @@ describe("AttrRanges.getIds overlap flattening", () => {
     m.clients
       .get(client)!
       .getIds()
-      .map((r) => ({ clock: r.clock, len: r.len, u: r.attrs[0].val }));
+      .map((r) => ({ clock: r.clock, len: r.len, u: r.attrs.map((a) => a.val).join(",") }));
 
   it("keeps the tail of a range that fully contains a later one", () => {
     const m = new IdMap();
@@ -579,7 +581,7 @@ describe("AttrRanges.getIds overlap flattening", () => {
     m.add(1, 3, 2, B()); // [3,5) contained inside [0,10)
     expect(shape(m, 1)).toEqual([
       { clock: 0, len: 3, u: "user-A" },
-      { clock: 3, len: 2, u: "user-B" },
+      { clock: 3, len: 2, u: "user-A,user-B" },
       { clock: 5, len: 5, u: "user-A" }, // tail preserved, not dropped
     ]);
   });
@@ -588,17 +590,21 @@ describe("AttrRanges.getIds overlap flattening", () => {
     const m = new IdMap();
     m.add(1, 3, 2, B()); // contained range added first
     m.add(1, 0, 10, A());
-    // The containing range was added later, so it wins the contested span.
-    expect(shape(m, 1)).toEqual([{ clock: 0, len: 10, u: "user-A" }]);
+    expect(shape(m, 1)).toEqual([
+      { clock: 0, len: 3, u: "user-A" },
+      { clock: 3, len: 2, u: "user-A,user-B" },
+      { clock: 5, len: 5, u: "user-A" },
+    ]);
   });
 
-  it("splits partial overlaps, later-added range winning the contested span", () => {
+  it("splits partial overlaps, retaining both authors on the contested span", () => {
     const m = new IdMap();
     m.add(1, 0, 5, A()); // [0,5)
     m.add(1, 3, 5, B()); // [3,8)
     expect(shape(m, 1)).toEqual([
       { clock: 0, len: 3, u: "user-A" },
-      { clock: 3, len: 5, u: "user-B" },
+      { clock: 3, len: 2, u: "user-A,user-B" },
+      { clock: 5, len: 3, u: "user-B" },
     ]);
   });
 
@@ -636,7 +642,7 @@ describe("AttrRanges.getIds overlap flattening", () => {
     const merged = mergeContentMaps([map1, map2]);
     expect(shapeDeletes(merged.deletes, 1)).toEqual([
       { clock: 0, len: 4, u: "user-A" },
-      { clock: 4, len: 2, u: "user-B" },
+      { clock: 4, len: 2, u: "user-A,user-B" },
       { clock: 6, len: 4, u: "user-A" },
     ]);
   });
@@ -653,7 +659,10 @@ describe("AttrRanges.getIds overlap flattening", () => {
       .map((r) => ({
         clock: r.clock,
         len: r.len,
-        u: r.attrs.find((a) => a.name === "delete")?.val,
+        u: r.attrs
+          .filter((a) => a.name === "delete")
+          .map((a) => a.val)
+          .join(","),
       }));
   }
 });
@@ -671,7 +680,7 @@ describe("attribution insert/delete separation and custom attribute prefixing", 
 
   it("insert-only update: attrs land on inserts, deletes side is empty", () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "hello");
+    doc.get("t").insert(0, "hello");
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const ids = createContentIdsFromUpdate({ version: 2, data: update as UpdateV2 });
@@ -705,8 +714,8 @@ describe("attribution insert/delete separation and custom attribute prefixing", 
 
   it("mixed insert+delete update: each side gets only its own attrs", () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "abcde");
-    doc.getText("t").delete(1, 2);
+    doc.get("t").insert(0, "abcde");
+    doc.get("t").delete(1, 2);
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const ids = createContentIdsFromUpdate({ version: 2, data: update as UpdateV2 });
@@ -771,8 +780,8 @@ describe("attribution insert/delete separation and custom attribute prefixing", 
 
   it("simulates server #computeAttribution: custom attrs stored flat on both sides", () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "hello");
-    doc.getText("t").delete(0, 2);
+    doc.get("t").insert(0, "hello");
+    doc.get("t").delete(0, 2);
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const contentIds = createContentIdsFromUpdate({ version: 2, data: update as UpdateV2 });
@@ -880,21 +889,6 @@ describe("attribution insert/delete separation and custom attribute prefixing", 
 });
 
 describe("AttrRanges binary search", () => {
-  it("findIndex returns correct index for point lookup", () => {
-    const idMap = new IdMap();
-    idMap.add(1, 0, 10, [createContentAttribute("insert", "a")]);
-    idMap.add(1, 20, 10, [createContentAttribute("insert", "b")]);
-    idMap.add(1, 40, 10, [createContentAttribute("insert", "c")]);
-
-    const ranges = idMap.clients.get(1)!;
-    expect(ranges.findIndex(5)).toBe(0);
-    expect(ranges.findIndex(25)).toBe(1);
-    expect(ranges.findIndex(45)).toBe(2);
-    expect(ranges.findIndex(15)).toBe(-1);
-    expect(ranges.findIndex(35)).toBe(-1);
-    expect(ranges.findIndex(55)).toBe(-1);
-  });
-
   it("IdMap.has uses binary search correctly", () => {
     const idMap = new IdMap();
     for (let i = 0; i < 100; i++) {

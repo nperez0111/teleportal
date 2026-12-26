@@ -3,19 +3,7 @@
 Content attribution (authorship tracking) for Y.js documents. Tracks who inserted
 or deleted each operation, and when, as a compact binary-encoded ContentMap.
 
-This is the core data layer — pure functions over ID sets and attributed maps, with
-no network or Y.js document dependency (except `createContentIdsFromUpdate` which
-decodes Y.js updates). The protocol layer ([`teleportal/protocols/attribution`](../../protocols/attribution/README.md))
-and provider API ([`teleportal/providers`](../../providers/README.md)) build on top of this.
-
-## Background
-
-The data model is based on [Y.js v14](https://github.com/yjs/yjs)'s ContentMap format,
-originally implemented in [yhub](https://github.com/yjs/yhub). Teleportal reimplements
-these structures in TypeScript against Y.js v13's `decodeUpdate` API, but maintains
-format and semantic compatibility with the v14 design. When teleportal upgrades to v14,
-`createContentIdsFromUpdate` can be replaced with v14's native implementation and the
-set operations / encoding can be swapped for `@y/y` exports.
+Teleportal uses the ID sets, content maps, update extraction and binary codecs from Y.js 14 (`@y/y`). It adds versioned update handling, activity queries and milestone helpers for the [attribution protocol](../../protocols/attribution/README.md) and [provider API](../../providers/README.md).
 
 ## Data Model
 
@@ -57,7 +45,7 @@ interface ContentMap {
 }
 ```
 
-Each range in an `IdMap` carries an array of `ContentAttribute` name/value pairs.
+Each range in an `IdMap` carries an array of `ContentAttribute` name/value pairs. Overlapping ranges can carry multiple values for the same name. Single-author queries and `attrsToRecord` use the first value in the range.
 
 ### Standard Attributes
 
@@ -152,14 +140,14 @@ Keep only ranges whose attributes match a predicate:
 ```typescript
 import { filterContentMap } from "teleportal/attribution";
 
-const filtered = filterContentMap(contentMap, (attrs) => {
-  const userAttr = attrs.find((a) => a.name === "insert");
-  return userAttr?.val === "user-123";
-});
+const filtered = filterContentMap(
+  contentMap,
+  (attrs) => attrs.some((a) => a.name === "insert" && a.val === "user-123"),
+  (attrs) => attrs.some((a) => a.name === "delete" && a.val === "user-123"),
+);
 ```
 
-`filterContentMap` accepts separate predicates for inserts and deletes. When only one
-is provided, it is used for both.
+`filterContentMap` requires separate predicates for inserts and deletes.
 
 ### Intersect
 
@@ -283,8 +271,8 @@ All public API is exported from `teleportal/attribution`:
 ```typescript
 // Data structures
 (ContentAttribute, createContentAttribute, attrsToRecord, recordToAttrs);
-(IdSet, IdRange, IdRanges, MaybeIdRange, ContentIds, createContentIds);
-(IdMap, AttrRange, MaybeAttrRange, AttrRanges, ContentMap, createContentMap);
+(IdSet, ContentIds, createContentIds);
+(IdMap, ContentMap, createContentMap);
 
 // Construction
 createContentIdsFromUpdate; // Y.js update → ContentIds

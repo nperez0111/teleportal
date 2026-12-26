@@ -22,7 +22,7 @@ async function roundTrip(name: string, transports: ConnectionTransport[]) {
     transports,
     encryptionKey: false,
   });
-  writer.doc.getText("t").insert(0, `hello via ${name}`);
+  writer.doc.get("t").insert(0, `hello via ${name}`);
   await writer.synced;
   await writer.flush();
   await writer.destroy();
@@ -34,7 +34,7 @@ async function roundTrip(name: string, transports: ConnectionTransport[]) {
     encryptionKey: false,
   });
   await reader.synced;
-  const text = reader.doc.getText("t").toString();
+  const text = reader.doc.get("t").toString();
   await reader.destroy();
 
   if (text !== `hello via ${name}`) {

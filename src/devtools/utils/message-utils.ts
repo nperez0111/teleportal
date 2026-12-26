@@ -24,7 +24,7 @@ import {
 } from "teleportal/protocol/encryption";
 import { Provider } from "teleportal/providers";
 import type { EncodedContentMap } from "teleportal/storage";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 export type MessageType = Message | RawReceivedMessage;
 

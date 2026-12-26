@@ -64,8 +64,8 @@ createAgent(server, {
   context: { clientId: "ajfkldsjklfdbc", userId: "test", room: "room1" },
   encryptionKey: false,
 }).then(async (agent) => {
-  agent.doc.getText("TEST").insert(0, "whoaaAoh");
-  console.log(agent.doc.getText("TEST").toJSON());
+  agent.doc.get("TEST").insert(0, "whoaaAoh");
+  console.log(agent.doc.get("TEST").toJSON());
   try {
     await agent.flush();
   } finally {

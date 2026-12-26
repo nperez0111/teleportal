@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { InMemoryPubSub } from "teleportal";
 import type { ServerContext, VersionedUpdate } from "teleportal";
 import type { MilestoneTrigger } from "teleportal/storage";
@@ -12,7 +12,7 @@ import { MemoryDocumentStorage } from "../../storage/in-memory/document-storage"
 
 function createYjsUpdate(text: string = "initial"): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, text);
+  doc.get("content").insert(0, text);
   const v2 = Y.encodeStateAsUpdateV2(doc);
   const payload = encodeContentEncryptedPayload({ structureUpdate: v2, encryptedSidecars: [] });
   return { version: 2, data: payload } as unknown as VersionedUpdate;

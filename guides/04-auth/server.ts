@@ -1,3 +1,4 @@
+import { simplePage } from "../../examples/simple/page";
 import { serve } from "crossws/server";
 
 import { tokenAuthenticatedHTTPHandler } from "teleportal/http";
@@ -27,10 +28,7 @@ serve({
     server,
     tokenManager,
     fetch: async () => {
-      const res = await fetch(
-        "https://raw.githubusercontent.com/nperez0111/teleportal/refs/heads/main/examples/simple/index.html",
-      );
-      return new Response(await res.text(), {
+      return new Response(await simplePage(), {
         headers: { "Content-Type": "text/html" },
       });
     },

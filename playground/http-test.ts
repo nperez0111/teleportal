@@ -17,7 +17,7 @@ const provider = await Provider.create({
 });
 
 await provider.synced;
-const text = provider.doc.getText("test");
+const text = provider.doc.get("test");
 text.observe(() => console.log(text.toString()));
 text.insert(0, "abc");
 await provider.flush();

@@ -74,8 +74,8 @@ const provider = await Provider.create({
 // Activity timeline
 const activity = await provider.rpc.attribution.getActivity({ userId: "user-1" });
 
-// Who wrote characters 0..40 of a Y.Text?
-const text = provider.doc.getText("body");
+// Who wrote characters 0..40 of a Y.Node?
+const text = provider.doc.get("body");
 const segments = await provider.rpc.attribution.getForRange(text, 0, 40);
 
 // Point lookup by CRDT id

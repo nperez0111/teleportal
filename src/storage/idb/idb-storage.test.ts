@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { toHexString } from "teleportal/utils";
 import {
   generateEncryptionKey,
@@ -140,7 +140,7 @@ async function reconstruct(
   const restored = restoreContent(decoded.structureUpdate, mergeSidecars(sidecars));
   const probe = new Y.Doc();
   Y.applyUpdateV2(probe, restored);
-  return probe.getText(field).toString();
+  return probe.get(field).toString();
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -158,7 +158,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const storage = new IdbDocumentStorage(dbName, true);
     const ydoc = new Y.Doc();
 
-    await persistEdit(storage, "doc", ydoc, key, (d) => d.getText("body").insert(0, "hello world"));
+    await persistEdit(storage, "doc", ydoc, key, (d) => d.get("body").insert(0, "hello world"));
 
     expect(Array.from(databases.get(dbName)!.keys()).sort()).toEqual([
       "meta",
@@ -180,10 +180,10 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const ydoc = new Y.Doc();
 
     const encA = await persistEdit(storage, "doc", ydoc, key, (d) =>
-      d.getText("body").insert(0, "AAA"),
+      d.get("body").insert(0, "AAA"),
     );
     const encB = await persistEdit(storage, "doc", ydoc, key, (d) =>
-      d.getText("body").insert(3, "BBB"),
+      d.get("body").insert(3, "BBB"),
     );
 
     expect(await reconstruct(storage, "doc", key)).toBe("AAABBB");
@@ -209,10 +209,10 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const ydoc = new Y.Doc();
 
     const encA = await persistEdit(storage, "doc", ydoc, key, (d) =>
-      d.getText("body").insert(0, "hello"),
+      d.get("body").insert(0, "hello"),
     );
     const encB = await persistEdit(storage, "doc", ydoc, key, (d) =>
-      d.getText("body").insert(5, " world"),
+      d.get("body").insert(5, " world"),
     );
 
     // Build a compaction that collapses sidecars A and B, riding on a real edit.
@@ -220,7 +220,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     expect(compacted).not.toBeNull();
 
     const before = Y.encodeStateVector(ydoc);
-    ydoc.getText("body").insert(11, "!");
+    ydoc.get("body").insert(11, "!");
     const diff = Y.encodeStateAsUpdateV2(ydoc, before);
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(key, diff, 2);
     const payload = encodeContentEncryptedPayload({
@@ -259,7 +259,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
       const ch = String.fromCharCode(97 + i);
       encrypteds.push(
         await persistEdit(storage, "doc", ydoc, key, (d) =>
-          d.getText("body").insert(d.getText("body").length, ch),
+          d.get("body").insert(d.get("body").length, ch),
         ),
       );
     }
@@ -268,7 +268,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     // Compact ALL accumulated sidecars into one, riding a final edit.
     const compacted = (await compactSidecars(key, encrypteds))!;
     const before = Y.encodeStateVector(ydoc);
-    ydoc.getText("body").insert(ydoc.getText("body").length, "!");
+    ydoc.get("body").insert(ydoc.get("body").length, "!");
     const diff = Y.encodeStateAsUpdateV2(ydoc, before);
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(key, diff, 2);
     await storage.handleUpdate(
@@ -301,7 +301,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const dbName = "teleportal-doc-idem";
     const storage = new IdbDocumentStorage(dbName, true);
     const ydoc = new Y.Doc();
-    ydoc.getText("body").insert(0, "stable");
+    ydoc.get("body").insert(0, "stable");
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(
       key,
       Y.encodeStateAsUpdateV2(ydoc),
@@ -325,7 +325,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const ydoc = new Y.Doc();
     const MARKER = "TOP_SECRET_MARKER_98765";
 
-    await persistEdit(storage, "doc", ydoc, key, (d) => d.getText("body").insert(0, MARKER));
+    await persistEdit(storage, "doc", ydoc, key, (d) => d.get("body").insert(0, MARKER));
 
     const stores = databases.get(dbName)!;
     for (const [storeName, store] of stores) {
@@ -344,7 +344,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const ydoc = new Y.Doc();
 
     const storage1 = new IdbDocumentStorage(dbName, true);
-    await persistEdit(storage1, "doc", ydoc, key, (d) => d.getText("body").insert(0, "durable"));
+    await persistEdit(storage1, "doc", ydoc, key, (d) => d.get("body").insert(0, "durable"));
     storage1.close();
 
     // A brand-new storage object over the same database — as a page reload would do.
@@ -356,7 +356,7 @@ describe("IdbDocumentStorage (mocked lib0/indexeddb)", () => {
     const dbName = "teleportal-doc-delete";
     const storage = new IdbDocumentStorage(dbName, true);
     const ydoc = new Y.Doc();
-    await persistEdit(storage, "doc", ydoc, key, (d) => d.getText("body").insert(0, "bye"));
+    await persistEdit(storage, "doc", ydoc, key, (d) => d.get("body").insert(0, "bye"));
 
     await storage.deleteDocument("doc");
     expect(storeSizes(dbName)).toEqual({ state: 0, meta: 0, sidecars: 0 });

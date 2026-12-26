@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { DirectConnection as Connection } from "./connection";
 import { createMemoryTransportPair, type MemoryTransportHandle } from "./transports/memory";
 import { AckMessage, AwarenessMessage, DocMessage, RpcMessage } from "teleportal";
@@ -78,7 +78,7 @@ class FakeTimer implements Timer {
  */
 function makeDocUpdate(docName: string, text = "hello"): DocMessage<any> {
   const doc = new Y.Doc();
-  doc.getText("t").insert(0, text);
+  doc.get("t").insert(0, text);
   const payload = encodeContentEncryptedPayload({
     structureUpdate: Y.encodeStateAsUpdateV2(doc),
     encryptedSidecars: [],
@@ -94,7 +94,7 @@ function makeDocUpdate(docName: string, text = "hello"): DocMessage<any> {
 /** Create an encrypted DocMessage (content-encrypted payload, batchable). */
 function makeEncryptedDocUpdate(docName: string): DocMessage<any> {
   const doc = new Y.Doc();
-  doc.getText("t").insert(0, "secret");
+  doc.get("t").insert(0, "secret");
   const payload = encodeContentEncryptedPayload({
     structureUpdate: Y.encodeStateAsUpdateV2(doc),
     encryptedSidecars: [],
@@ -926,7 +926,7 @@ describe("Connection", () => {
       const { structureUpdate } = decodeContentEncryptedPayload(update.data as any);
       const merged = new Y.Doc();
       Y.applyUpdateV2(merged, structureUpdate);
-      const text = merged.getText("t").toString();
+      const text = merged.get("t").toString();
       expect(text).toContain("one");
       expect(text).toContain("two");
 

@@ -95,7 +95,7 @@ const snapshot = await provider.rpc.milestones.getSnapshot(milestoneId);
 
 // The snapshot is a Uint8Array containing the Y.js document state (decrypted
 // client-side for encrypted documents). You can apply it to a new document:
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 const newDoc = new Y.Doc();
 Y.applyUpdateV2(newDoc, snapshot);
@@ -232,7 +232,7 @@ Restore a document to a previous milestone:
 const snapshot = await provider.rpc.milestones.getSnapshot(milestoneId);
 
 // Apply to current document
-import * as Y from "yjs";
+import * as Y from "@y/y";
 Y.applyUpdateV2(provider.doc, snapshot);
 ```
 

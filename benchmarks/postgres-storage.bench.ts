@@ -20,7 +20,7 @@
  */
 
 import { afterAll, beforeAll, describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 import type { VersionedUpdate, Update } from "teleportal";
 import { encodeContentEncryptedPayload } from "../src/lib/protocol/encryption/encoding";
@@ -60,13 +60,13 @@ function wrapUpdate(rawV2: Uint8Array): VersionedUpdate {
 
 function makeUpdate(content: string): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return wrapUpdate(Y.encodeStateAsUpdateV2(doc));
 }
 
 function makeEntry(content: string): PendingUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return { structureUpdate: Y.encodeStateAsUpdateV2(doc), sidecars: [] };
 }
 

@@ -15,12 +15,12 @@ const provider = await Provider.create({
 
 await provider.synced;
 console.log("using", provider.connection.activeTransport);
-provider.doc.getText("test").insert(0, "Hello, world!");
+provider.doc.get("test").insert(0, "Hello, world!");
 
-console.log(provider.doc.getText("test").toString());
+console.log(provider.doc.get("test").toString());
 
 provider.doc.on("update", () => {
-  console.log(provider.doc.getText("test").toString());
+  console.log(provider.doc.get("test").toString());
 });
 
 // Flush pending messages before cleanup

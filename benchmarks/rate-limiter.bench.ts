@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { withRateLimit, type RateLimitRule } from "../src/transports/rate-limiter";
 import { withMessageValidator } from "../src/transports/message-validator";
 import {
@@ -56,7 +56,7 @@ class BenchTransport<Context extends ServerContext> implements Transport<Context
 
 function makeDocUpdate(docId: string, content: string): DocMessage<ServerContext> {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   const update = Y.encodeStateAsUpdateV2(doc);
   const payload = encodeContentEncryptedPayload({ structureUpdate: update, encryptedSidecars: [] });
   return new DocMessage(

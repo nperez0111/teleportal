@@ -384,8 +384,8 @@ transport = withLogger(transport);
 
 ```ts
 import { getYTransportFromYDoc } from "teleportal/transports";
-import * as Y from "yjs";
-import { Awareness } from "y-protocols/awareness";
+import * as Y from "@y/y";
+import { Awareness } from "@y/protocols/awareness";
 
 const ydoc = new Y.Doc();
 const transport = getYTransportFromYDoc({

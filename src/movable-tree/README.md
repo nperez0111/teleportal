@@ -9,7 +9,7 @@ trees"](https://martin.kleppmann.com/papers/move-op.pdf).
 A tree with a `move` operation is the natural model for a file system: one
 Y.Doc holds the hierarchy, node ids point at sub-documents holding file
 content. But `move` is famously unsafe to replicate naively. If each node's
-parent lives in a Y.Map, two replicas can concurrently perform moves that are
+parent lives in a Y.Node, two replicas can concurrently perform moves that are
 each individually valid — `move A under B` on one, `move B under A` on the
 other — and Y.js will happily converge both replicas to the same state: a
 cycle detached from the root. The data is "consistent" and the tree is
@@ -19,11 +19,11 @@ this as a negative control.)
 The move-op paper solves this with an operation log instead of mutable state,
 and proves (in Isabelle/HOL) that the result converges and is always a tree:
 no cycles, no duplicated nodes, no lost nodes. This package is a faithful
-implementation of that algorithm with the log stored in a Y.Array.
+implementation of that algorithm with the log stored in a Y.Node.
 
 ## How it works
 
-The shared state is a **grow-only set of move operations** in a Y.Array; the
+The shared state is a **grow-only set of move operations** in a Y.Node; the
 tree itself is derived local state, never shared. Every mutation — create,
 move, rename, delete — is exactly one operation:
 
@@ -45,7 +45,7 @@ When an op arrives whose timestamp is older than the newest log entry, later
 entries are undone, the op is inserted in place, and the later entries are
 redone (recomputing their previous-parent records and ignored verdicts). The
 final tree therefore depends only on the _set_ of ops, not their delivery
-order — which is precisely what Y.js guarantees about the Y.Array. Concurrent
+order — which is precisely what Y.js guarantees about the Y.Node. Concurrent
 cycle-creating moves resolve identically everywhere: the op ordered first
 wins, the other becomes a recorded no-op on every replica.
 
@@ -63,7 +63,7 @@ Notable consequences, all covered by tests:
 ## Usage
 
 ```ts
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { MovableTree } from "teleportal/movable-tree";
 
 const doc = new Y.Doc();
@@ -108,7 +108,7 @@ rate of structural changes.
 
 The principled fix is the paper's §4 log truncation: once an op is _causally
 stable_ (every replica has seen it), it can never be undone or redone, so the
-stable prefix can be deleted from the Y.Array — at which point Y.js GC
+stable prefix can be deleted from the Y.Node — at which point Y.js GC
 collapses it into merged tombstones. That requires knowing the replica set
 (e.g. server-tracked acks or a vector clock, as in
 [udr-tree](https://github.com/joaquin30/udr-tree)), and is future work.

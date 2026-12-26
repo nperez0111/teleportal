@@ -100,7 +100,7 @@ export function getActivity(
   const activity: ActivityEntry[] = [];
 
   // Single pass over inserts — filter + extract in one go
-  contentMap.inserts.forEach((_client, _clock, _len, attrs) => {
+  contentMap.inserts.forEach(({ attrs }) => {
     if (!passesFilter(attrs, "insert", "insertAt", from, to, userId, filterAttrs)) return;
     const t = extractAttr(attrs, "insertAt") as number | undefined;
     if (t === undefined) return;
@@ -114,7 +114,7 @@ export function getActivity(
   });
 
   // Single pass over deletes
-  contentMap.deletes.forEach((_client, _clock, _len, attrs) => {
+  contentMap.deletes.forEach(({ attrs }) => {
     if (!passesFilter(attrs, "delete", "deleteAt", from, to, userId, filterAttrs)) return;
     const t = extractAttr(attrs, "deleteAt") as number | undefined;
     if (t === undefined) return;
@@ -157,18 +157,13 @@ export function resolveItemAttribution(
   clientID: number,
   clock: number,
 ): { userId: string; timestamp: number; attributes: Record<string, unknown> } | null {
-  const ranges = contentMap.inserts.clients.get(clientID);
-  if (!ranges) return null;
-
-  const idx = ranges.findIndex(clock);
-  if (idx < 0) return null;
-
-  const range = ranges.getIds()[idx];
+  const [range] = contentMap.inserts.slice(clientID, clock, 1);
+  if (!range?.attrs) return null;
   let userId: string | undefined;
   let timestamp: number | undefined;
   for (const attr of range.attrs) {
-    if (attr.name === "insert") userId = attr.val as string;
-    if (attr.name === "insertAt") timestamp = attr.val as number;
+    if (userId === undefined && attr.name === "insert") userId = attr.val as string;
+    if (timestamp === undefined && attr.name === "insertAt") timestamp = attr.val as number;
   }
   if (userId !== undefined && timestamp !== undefined) {
     return { userId, timestamp, attributes: attrsToRecord(range.attrs) };

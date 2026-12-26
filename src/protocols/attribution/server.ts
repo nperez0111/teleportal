@@ -90,7 +90,7 @@ export function getAttributionRpcHandlers(): RpcHandlerRegistry {
             (filter.attributes && Object.keys(filter.attributes).length > 0))
         ) {
           const predicate = matchesFilter(filter);
-          const filtered = filterContentMap(decodeContentMap(encoded), predicate);
+          const filtered = filterContentMap(decodeContentMap(encoded), predicate, predicate);
           return ok({ contentMap: encodeContentMap(filtered) });
         }
 

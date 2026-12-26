@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { Update, VersionedUpdate } from "teleportal";
 import {
   encodeContentEncryptedPayload,
@@ -29,7 +29,7 @@ describe("MergeOnWriteStorage", () => {
 
   it("keeps pending log empty after writes", async () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "hello");
+    doc.get("t").insert(0, "hello");
     await storage.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc)));
 
     const { updates } = await storage.getPendingUpdates("doc1");
@@ -38,12 +38,12 @@ describe("MergeOnWriteStorage", () => {
 
   it("base state reflects all writes immediately", async () => {
     const doc1 = new Y.Doc();
-    doc1.getText("t").insert(0, "hello");
+    doc1.get("t").insert(0, "hello");
     await storage.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc1)));
 
     const doc2 = new Y.Doc();
     Y.applyUpdateV2(doc2, Y.encodeStateAsUpdateV2(doc1));
-    doc2.getText("t").insert(5, " world");
+    doc2.get("t").insert(5, " world");
     await storage.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc2)));
 
     const base = await storage.getBaseState("doc1");
@@ -51,12 +51,12 @@ describe("MergeOnWriteStorage", () => {
 
     const verify = new Y.Doc();
     Y.applyUpdateV2(verify, base!.update);
-    expect(verify.getText("t").toString()).toBe("hello world");
+    expect(verify.get("t").toString()).toBe("hello world");
   });
 
   it("getDocument returns merged state", async () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "test");
+    doc.get("t").insert(0, "test");
     await storage.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc)));
 
     const result = await storage.getDocument("doc1");
@@ -67,12 +67,12 @@ describe("MergeOnWriteStorage", () => {
     );
     const verify = new Y.Doc();
     Y.applyUpdateV2(verify, decoded.structureUpdate);
-    expect(verify.getText("t").toString()).toBe("test");
+    expect(verify.get("t").toString()).toBe("test");
   });
 
   it("tracks sizeBytes in metadata", async () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "hello");
+    doc.get("t").insert(0, "hello");
     await storage.handleUpdate("doc1", versionedUpdate(Y.encodeStateAsUpdateV2(doc)));
 
     const meta = await storage.getDocumentMetadata("doc1");

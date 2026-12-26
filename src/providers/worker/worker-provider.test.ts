@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { DirectConnection } from "../connection";
 import { Provider } from "../provider";
 import { createMemoryTransportPair } from "../transports/memory";
@@ -89,13 +89,13 @@ describe("WorkerProvider integration", () => {
     await tick();
 
     // Client writes to the doc
-    clientDoc.getMap("data").set("greeting", "hello from worker");
+    clientDoc.get("data").setAttr("greeting", "hello from worker");
     await tick();
     await tick();
     await tick();
 
     // Server should receive the update
-    expect(serverDoc.getMap("data").get("greeting")).toBe("hello from worker");
+    expect(serverDoc.get("data").getAttr("greeting")).toBe("hello from worker");
   });
 
   it("syncs server changes back to client through WorkerConnection", async () => {
@@ -134,13 +134,13 @@ describe("WorkerProvider integration", () => {
     await tick();
 
     // Server writes to the doc
-    serverDoc.getMap("data").set("response", "hello from server");
+    serverDoc.get("data").setAttr("response", "hello from server");
     await tick();
     await tick();
     await tick();
 
     // Client should receive the update through the worker proxy
-    expect(clientDoc.getMap("data").get("response")).toBe("hello from server");
+    expect(clientDoc.get("data").getAttr("response")).toBe("hello from server");
   });
 
   it("multiple providers on same WorkerConnection share one socket", async () => {
@@ -181,15 +181,15 @@ describe("WorkerProvider integration", () => {
     // Both providers share one underlying connection
     expect(manager.connectionCount).toBe(1);
 
-    docA.getMap("data").set("from", "doc-a");
-    docB.getMap("data").set("from", "doc-b");
+    docA.get("data").setAttr("from", "doc-a");
+    docB.get("data").setAttr("from", "doc-b");
     await tick();
     await tick();
     await tick();
 
     // Both docs should have written independently
-    expect(docA.getMap("data").get("from")).toBe("doc-a");
-    expect(docB.getMap("data").get("from")).toBe("doc-b");
+    expect(docA.get("data").getAttr("from")).toBe("doc-a");
+    expect(docB.get("data").getAttr("from")).toBe("doc-b");
   });
 
   it("two tabs share one connection and both receive server updates", async () => {
@@ -263,21 +263,21 @@ describe("WorkerProvider integration", () => {
     expect(manager.connectionCount).toBe(1);
 
     // Server writes
-    serverDoc.getMap("data").set("broadcast", "to all tabs");
+    serverDoc.get("data").setAttr("broadcast", "to all tabs");
     await tick();
     await tick();
     await tick();
 
     // Both tabs receive the update
-    expect(docA.getMap("data").get("broadcast")).toBe("to all tabs");
-    expect(docB.getMap("data").get("broadcast")).toBe("to all tabs");
+    expect(docA.get("data").getAttr("broadcast")).toBe("to all tabs");
+    expect(docB.get("data").getAttr("broadcast")).toBe("to all tabs");
 
     // Tab A writes — should reach server
-    docA.getMap("data").set("from-a", "hello");
+    docA.get("data").setAttr("from-a", "hello");
     await tick();
     await tick();
     await tick();
 
-    expect(serverDoc.getMap("data").get("from-a")).toBe("hello");
+    expect(serverDoc.get("data").getAttr("from-a")).toBe("hello");
   });
 });

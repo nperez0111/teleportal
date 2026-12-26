@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import * as encoding from "lib0/encoding";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import {
   buildSidecarIndex,
   restoreContent,
@@ -34,7 +34,7 @@ describe("restoreContent with content sliced mid-item by diffUpdateV2", () => {
     // One client inserts a single 10-char string => one item at clocks 0-9.
     const doc1 = new Y.Doc();
     doc1.clientID = clientId;
-    doc1.getText("t").insert(0, "HelloWorld");
+    doc1.get("t").insert(0, "HelloWorld");
     const full = Y.encodeStateAsUpdateV2(doc1);
 
     const { update: structureUpdate, sidecar } = stripContent(full, 2);
@@ -51,17 +51,17 @@ describe("restoreContent with content sliced mid-item by diffUpdateV2", () => {
     // sliced tail integrates, then apply the restored tail.
     const prefixDoc = new Y.Doc();
     prefixDoc.clientID = clientId;
-    prefixDoc.getText("t").insert(0, "Hello");
+    prefixDoc.get("t").insert(0, "Hello");
     const out = new Y.Doc();
     Y.applyUpdateV2(out, Y.encodeStateAsUpdateV2(prefixDoc));
     Y.applyUpdateV2(out, restored);
 
-    expect(out.getText("t").toString()).toBe("HelloWorld");
+    expect(out.get("t").toString()).toBe("HelloWorld");
   });
 
   it("buildSidecarIndex covers the full clock range of a multi-clock item", () => {
     const doc = new Y.Doc();
-    doc.getText("t").insert(0, "HelloWorld");
+    doc.get("t").insert(0, "HelloWorld");
     const { sidecar } = stripContent(Y.encodeStateAsUpdateV2(doc), 2);
 
     const index = buildSidecarIndex(sidecar.entries);

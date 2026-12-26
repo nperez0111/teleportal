@@ -13,7 +13,7 @@ const provider = await Provider.create({
 
 await provider.synced;
 
-const text = provider.doc.getText("test");
+const text = provider.doc.get("test");
 const currentContent = text.toString();
 console.log("Before insert:", JSON.stringify(currentContent));
 

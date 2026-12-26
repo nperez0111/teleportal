@@ -3,7 +3,7 @@
 The core, runtime-agnostic building blocks of Teleportal: the binary wire
 protocol, content-level encryption, the attribution data model, the RPC
 authoring framework, and async-iterator plumbing. Everything here is pure
-TypeScript over standard JS + `lib0` + `yjs` — no transport, storage, or
+TypeScript over standard JS + `lib0` + `@y/y` — no transport, storage, or
 runtime coupling.
 
 ## Directory Structure

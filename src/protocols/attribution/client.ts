@@ -1,4 +1,4 @@
-import type * as Y from "yjs";
+import type * as Y from "@y/y";
 import { type MilestoneSnapshot } from "teleportal";
 import {
   decodeContentEncryptedPayload,
@@ -41,17 +41,9 @@ export type AttributionRpc = {
     timestamp: number;
     attributes: Record<string, unknown>;
   } | null>;
-  getForRange(
-    type: Y.AbstractType<any>,
-    index: number,
-    length: number,
-  ): Promise<AttributedSegment[]>;
+  getForRange(type: Y.Node, index: number, length: number): Promise<AttributedSegment[]>;
   /** Resolve who deleted content within a range. */
-  getDeletedForRange(
-    type: Y.AbstractType<any>,
-    index: number,
-    length: number,
-  ): Promise<AttributedSegment[]>;
+  getDeletedForRange(type: Y.Node, index: number, length: number): Promise<AttributedSegment[]>;
   /** Merge an incremental ContentMap into the local cache (e.g. from a push). */
   mergeIncremental(contentMap: ContentMap): void;
   invalidateCache(): void;
@@ -219,22 +211,18 @@ const attributionExtension = createClientExtension(attributionProtocol, {
       },
 
       /**
-       * Resolve attribution for a content range of a Y type (e.g. Y.Text),
+       * Resolve attribution for a content range of a Y type (e.g. Y.Node),
        * mapping position range to CRDT operation IDs against the local
        * document, then looking them up in the cached ContentMap.
        */
-      async getForRange(
-        type: Y.AbstractType<any>,
-        index: number,
-        length: number,
-      ): Promise<AttributedSegment[]> {
+      async getForRange(type: Y.Node, index: number, length: number): Promise<AttributedSegment[]> {
         const map = await ensureMap();
         if (!map) return [];
         return resolveRangeAttribution(type, index, length, map);
       },
 
       async getDeletedForRange(
-        type: Y.AbstractType<any>,
+        type: Y.Node,
         index: number,
         length: number,
       ): Promise<AttributedSegment[]> {

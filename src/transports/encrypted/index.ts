@@ -1,6 +1,6 @@
 import { ClientContext, Message, Observable, type Transport } from "teleportal";
-import { Awareness } from "y-protocols/awareness.js";
-import * as Y from "yjs";
+import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { compose } from "../utils";
 import { getYDocSink, getYDocSource } from "../ydoc";
 import { EncryptionClient } from "./client";

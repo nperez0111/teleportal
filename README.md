@@ -202,7 +202,7 @@ const provider = await Provider.create({
 await provider.synced;
 
 // provider.doc is a standard Y.Doc — use it as you would anywhere.
-const text = provider.doc.getText("test");
+const text = provider.doc.get("test");
 text.insert(0, "Hello, world!");
 
 await provider.flush();

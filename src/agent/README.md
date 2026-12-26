@@ -31,7 +31,7 @@ const agent = await createAgent(server, {
 
 await agent.synced;
 
-const text = agent.doc.getText("content");
+const text = agent.doc.get("content");
 text.insert(0, "Hello, collaborative world!");
 
 await agent.flush();

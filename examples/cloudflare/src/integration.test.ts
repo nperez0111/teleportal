@@ -43,7 +43,7 @@ describe("teleportal on workerd", () => {
         transports,
         encryptionKey: false,
       });
-      writer.doc.getText("t").insert(0, `hello via ${name}`);
+      writer.doc.get("t").insert(0, `hello via ${name}`);
       await writer.synced;
       await writer.flush();
       await writer.destroy();
@@ -55,7 +55,7 @@ describe("teleportal on workerd", () => {
         encryptionKey: false,
       });
       await reader.synced;
-      const text = reader.doc.getText("t").toString();
+      const text = reader.doc.get("t").toString();
       await reader.destroy();
 
       expect(text).toBe(`hello via ${name}`);

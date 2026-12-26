@@ -2,19 +2,20 @@
  * Browser client, bundled locally (`bun run build:client`) so the wire
  * protocol always matches the server built from this repo.
  */
+import { UndoManager } from "@y/y";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { schema } from "prosemirror-schema-basic";
 import { exampleSetup } from "prosemirror-example-setup";
 import { keymap } from "prosemirror-keymap";
 import {
-  initProseMirrorDoc,
-  redo,
-  undo,
+  configureYProsemirror,
+  redoCommand,
+  undoCommand,
   yCursorPlugin,
-  ySyncPlugin,
+  syncPlugin,
   yUndoPlugin,
-} from "y-prosemirror";
+} from "@y/prosemirror";
 
 import { Provider } from "teleportal/providers";
 
@@ -29,29 +30,29 @@ const provider = await Provider.create({
 
 await provider.synced;
 
-const type = provider.doc.getXmlFragment("prosemirror");
+const type = provider.doc.get("prosemirror");
 
 const editor = document.createElement("div");
 editor.setAttribute("id", "editor");
 const editorContainer = document.createElement("div");
 editorContainer.insertBefore(editor, null);
-const { doc, mapping } = initProseMirrorDoc(type, schema);
+const undoManager = new UndoManager(type, { trackedOrigins: new Set() });
 const prosemirrorView = new EditorView(editor, {
   state: EditorState.create({
-    doc,
     schema,
     plugins: [
-      ySyncPlugin(type, { mapping }),
+      syncPlugin(),
       yCursorPlugin(provider.awareness),
-      yUndoPlugin(),
+      yUndoPlugin(undoManager),
       keymap({
-        "Mod-z": undo,
-        "Mod-y": redo,
-        "Mod-Shift-z": redo,
+        "Mod-z": undoCommand,
+        "Mod-y": redoCommand,
+        "Mod-Shift-z": redoCommand,
       }),
     ].concat(exampleSetup({ schema, history: false })),
   }),
 });
+configureYProsemirror({ ytype: type })(prosemirrorView.state, prosemirrorView.dispatch);
 document.body.insertBefore(editorContainer, null);
 
 setTimeout(() => {

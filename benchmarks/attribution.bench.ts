@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { createContentIdsFromUpdate } from "../src/lib/attribution/extract";
 import {
   encodeContentIds,
@@ -51,7 +51,7 @@ function buildCollaborativeDoc(opts: {
   const initialSize = opts.docSizeChars ?? 0;
   if (initialSize > 0) {
     const chunk = "x".repeat(Math.min(initialSize, 1000));
-    const text = seed.getText("t");
+    const text = seed.get("t");
     for (let i = 0; i < initialSize; i += chunk.length) {
       text.insert(i, chunk.substring(0, Math.min(chunk.length, initialSize - i)));
     }
@@ -69,7 +69,7 @@ function buildCollaborativeDoc(opts: {
       let captured!: Uint8Array;
       userDoc.on("updateV2", (u: Uint8Array) => (captured = u));
 
-      const text = userDoc.getText("t");
+      const text = userDoc.get("t");
       const pos = Math.floor(Math.random() * Math.max(1, text.length));
       const action = Math.random();
       if (action < 0.6 || text.length < 10) {
@@ -127,7 +127,7 @@ function buildScenarios() {
 
 function scenarioInfo(s: Scenario, label: string) {
   const encoded = encodeContentMap(s.map);
-  const docLen = s.doc.getText("t").length;
+  const docLen = s.doc.get("t").length;
   console.log(
     `    [${label}] edits=${s.totalEdits}, doc=${docLen} chars, ` +
       `contentMap=${formatBytes(encoded.byteLength)}, ` +
@@ -222,14 +222,14 @@ describe("Attribution Read-Path Benchmarks", () => {
     for (const docSize of [1_000, 10_000, 50_000]) {
       it(`doc ${docSize / 1000}K chars — range at start`, async () => {
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, "A".repeat(docSize));
+        doc.get("t").insert(0, "A".repeat(docSize));
         // Warm up search markers
-        doc.getText("t").toString();
+        doc.get("t").toString();
 
         await bench(
           `collectRangeIds at start [${docSize / 1000}K]`,
           () => {
-            collectRangeIds(doc.getText("t"), 0, 50);
+            collectRangeIds(doc.get("t"), 0, 50);
           },
           { iterations: 2000 },
         );
@@ -237,14 +237,14 @@ describe("Attribution Read-Path Benchmarks", () => {
 
       it(`doc ${docSize / 1000}K chars — range at middle`, async () => {
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, "A".repeat(docSize));
-        doc.getText("t").toString();
+        doc.get("t").insert(0, "A".repeat(docSize));
+        doc.get("t").toString();
 
         const mid = Math.floor(docSize / 2);
         await bench(
           `collectRangeIds at middle [${docSize / 1000}K]`,
           () => {
-            collectRangeIds(doc.getText("t"), mid, 50);
+            collectRangeIds(doc.get("t"), mid, 50);
           },
           { iterations: 2000 },
         );
@@ -252,14 +252,14 @@ describe("Attribution Read-Path Benchmarks", () => {
 
       it(`doc ${docSize / 1000}K chars — range near end`, async () => {
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, "A".repeat(docSize));
-        doc.getText("t").toString();
+        doc.get("t").insert(0, "A".repeat(docSize));
+        doc.get("t").toString();
 
         const near_end = docSize - 100;
         await bench(
           `collectRangeIds near end [${docSize / 1000}K]`,
           () => {
-            collectRangeIds(doc.getText("t"), near_end, 50);
+            collectRangeIds(doc.get("t"), near_end, 50);
           },
           { iterations: 2000 },
         );
@@ -275,7 +275,7 @@ describe("Attribution Read-Path Benchmarks", () => {
       it(`${label} scenario — 50-char range at middle`, async () => {
         scenarioInfo(scenario, label);
         const { doc, map } = scenario;
-        const text = doc.getText("t");
+        const text = doc.get("t");
         const mid = Math.floor(text.length / 2);
         const rangeLen = Math.min(50, text.length - mid);
 
@@ -293,7 +293,7 @@ describe("Attribution Read-Path Benchmarks", () => {
 
       it(`${label} scenario — full document range`, async () => {
         const { doc, map } = scenario;
-        const text = doc.getText("t");
+        const text = doc.get("t");
         text.toString();
 
         await bench(
@@ -455,15 +455,15 @@ describe("Attribution Write-Path Benchmarks", () => {
     return { version: 2, data: payload as Update } as VersionedUpdate;
   }
 
-  function generateDiff(baseDoc: Y.Doc, editFn: (text: Y.Text) => void): Uint8Array {
+  function generateDiff(baseDoc: Y.Doc, editFn: (text: Y.Node) => void): Uint8Array {
     const beforeState = Y.encodeStateVector(baseDoc);
-    editFn(baseDoc.getText("content"));
+    editFn(baseDoc.get("content"));
     return Y.encodeStateAsUpdateV2(baseDoc, beforeState);
   }
 
   function createLargeDoc(charCount: number): Y.Doc {
     const doc = new Y.Doc();
-    const text = doc.getText("content");
+    const text = doc.get("content");
     const chunk = "x".repeat(Math.min(charCount, 1000));
     for (let i = 0; i < charCount; i += chunk.length) {
       text.insert(i, chunk.substring(0, Math.min(chunk.length, charCount - i)));

@@ -1,4 +1,5 @@
-import { withCollaboration, yXmlFragmentToBlocks, YjsThreadStore } from "@blocknote/core/yjs";
+import { FloatingComposerController, ThreadsSidebar, useThreads } from "@blocknote/react/comments";
+import { withCollaboration, yfragmentToBlocks, YjsThreadStore } from "@blocknote/core/y";
 import { BlockNoteSchema, createCodeBlockSpec } from "@blocknote/core";
 import { CommentsExtension, DefaultThreadStoreAuth } from "@blocknote/core/comments";
 import { filterSuggestionItems } from "@blocknote/core/extensions";
@@ -10,12 +11,9 @@ import "@blocknote/mantine/style.css";
 import {
   type ComponentProps,
   ComponentsContext,
-  FloatingComposerController,
   PortalElementOverride,
   getDefaultReactSlashMenuItems,
   SuggestionMenuController,
-  ThreadsSidebar,
-  useThreads,
   useCreateBlockNote,
 } from "@blocknote/react";
 import { createPortal } from "react-dom";
@@ -26,7 +24,7 @@ import { Icon } from "./icon";
 import { fileService, type Document } from "../services/fileService";
 import { Milestone } from "teleportal";
 
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { PlaygroundProvider } from "../utils/providers";
 
 const schema = BlockNoteSchema.create().extend({
@@ -68,7 +66,7 @@ function examplePage(): (typeof schema.PartialBlock)[] {
     {
       type: "codeBlock",
       props: { language: "typescript" },
-      content: 'const fragment = provider.doc.getXmlFragment("document");',
+      content: 'const fragment = provider.doc.get("document");',
     },
     { type: "heading", props: { level: 3 }, content: "Try it together" },
     { type: "checkListItem", content: "Open a second tab from Share." },
@@ -187,7 +185,7 @@ export function Editor({
     () =>
       new YjsThreadStore(
         user.name,
-        provider.doc.getMap("threads"),
+        provider.doc.get("threads"),
         new DefaultThreadStoreAuth(user.name, "editor"),
       ),
   );
@@ -217,7 +215,7 @@ export function Editor({
         }),
       ],
       collaboration: {
-        fragment: provider.doc.getXmlFragment("document"),
+        fragment: provider.doc.get("document"),
         user,
         provider,
       },
@@ -437,8 +435,8 @@ function SnapshotPreview({
         const doc = new Y.Doc();
         try {
           Y.applyUpdateV2(doc, snapshot);
-          const fragment = doc.getXmlFragment("document");
-          setBlocks(fragment.length ? yXmlFragmentToBlocks(source, fragment) : []);
+          const fragment = doc.get("document");
+          setBlocks(fragment.length ? yfragmentToBlocks(source, fragment) : []);
         } finally {
           doc.destroy();
         }
