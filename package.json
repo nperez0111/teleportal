@@ -112,10 +112,10 @@
     "changelogen": "0.6.2",
     "crossws": "0.4.17",
     "eventsource": "5.1.7",
-    "ioredis": "6.1.1",
-    "msw": "3.0.10",
+    "ioredis": "6.2.0",
+    "msw": "3.0.12",
     "postgres": "4.3.0",
-    "srvx": "1.0.10",
+    "srvx": "1.0.11",
     "tinybench": "6.2.5",
     "unstorage": "1.17.6"
   },
