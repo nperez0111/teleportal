@@ -263,6 +263,7 @@ TelePortal is fully tree-shakeable and exposes focused entry points:
 | `teleportal/token`                   | JWT token utilities and permissions                          |
 | `teleportal/encryption-key`          | Encryption key management                                    |
 | `teleportal/attribution`             | Attribution data model and set operations                    |
+| `teleportal/schema`                  | [Standard Schema adapters](./src/lib/schema/README.md)       |
 | `teleportal/monitoring`              | Prometheus metrics and monitoring                            |
 | `teleportal/devtools`                | DevTools integration                                         |
 | `teleportal/merkle-tree`             | Merkle-tree utilities                                        |

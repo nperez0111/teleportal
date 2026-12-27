@@ -60,6 +60,7 @@
     "./attribution": "./dist/lib/attribution/index.mjs",
     "./movable-tree": "./dist/movable-tree/index.mjs",
     "./rpc": "./dist/lib/rpc/index.mjs",
+    "./schema": "./dist/lib/schema/index.mjs",
     "./utils": "./dist/utils/index.mjs"
   },
   "publishConfig": {
