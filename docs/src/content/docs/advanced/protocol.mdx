@@ -555,7 +555,7 @@ sequenceDiagram
 
     Client->>Client: Encrypt file, fold Merkle root → contentId
     Client->>Server: fileUpload request (fileId=contentId, metadata, chunkSize)
-    Note over Server: Permission check; dedup/resume via contentId
+    Note over Server: Permission check#59; dedup/resume via contentId
     Server->>Client: fileUpload response (allowed, existingChunks?, alreadyExists?)
     Client->>Server: fileUpload stream (chunk 0)
     Server->>Client: ACK
@@ -581,7 +581,7 @@ sequenceDiagram
     Note over Client,Server: ... (more chunks)
     Server->>Client: fileDownload stream (final chunk + merkle proof)
     Note over Client: Verifies all chunks,<br/>reconstructs file
-    Server->>Client: fileDownload response (metadata; or RPC error if not found)
+    Server->>Client: fileDownload response (metadata#59; or RPC error if not found)
 ```
 
 ### Milestone Operations Flow
