@@ -195,12 +195,17 @@ Utility functions for message formatting:
 
 ## Usage
 
+Use `teleportalDevframe()` from `teleportal/devtools/devframe` with an embedded
+Devframe hub, or add `teleportalDevtoolsPlugin` from
+`teleportal/devtools/tanstack-devtools` to TanStack Devtools Core's plugins.
+Both mount this same Web Component. See the [host setup examples](../../docs/src/content/docs/advanced/devtools.mdx).
+
 ### Basic Integration
 
 Register the native element once in your browser entry point:
 
 ```typescript
-import { defineTeleportalDevtools } from "teleportal/devtools";
+import { defineTeleportalDevtools } from "teleportal/devtools/tanstack-devtools";
 
 defineTeleportalDevtools();
 ```
@@ -212,7 +217,7 @@ defineTeleportalDevtools();
 The factory registers the same element automatically:
 
 ```typescript
-import { createTeleportalDevtools } from "teleportal/devtools";
+import { createTeleportalDevtools } from "teleportal/devtools/tanstack-devtools";
 
 // Create the devtools element
 const devtoolsElement = createTeleportalDevtools();
@@ -223,22 +228,18 @@ document.body.appendChild(devtoolsElement);
 
 ### React Integration
 
+Register the element once in your browser entry point. React can then mount and
+remove it directly, while the shared state continues capturing events.
+
 ```tsx
-import { useEffect, useRef } from "react";
-import { createTeleportalDevtools } from "teleportal/devtools";
+import { createElement } from "react";
+import { defineTeleportalDevtools, getDevtoolsState } from "teleportal/devtools/tanstack-devtools";
 
-export function TeleportalDevtoolsPanel() {
-  const containerRef = useRef<HTMLDivElement>(null);
+defineTeleportalDevtools();
+getDevtoolsState();
 
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const panel = createTeleportalDevtools();
-    containerRef.current.append(panel);
-    return () => panel.remove();
-  }, []);
-
-  return <div ref={containerRef} style={{ height: "100%", width: "100%" }} />;
+export function Inspector({ open }: { open: boolean }) {
+  return open ? createElement("teleportal-devtools") : null;
 }
 ```
 
@@ -256,7 +257,7 @@ import {
   getDevtoolsState,
   createDevtoolsState,
   destroyDevtoolsState,
-} from "teleportal/devtools";
+} from "teleportal/devtools/tanstack-devtools";
 
 // Shared state — survives panel close/open
 const devtoolsElement = createTeleportalDevtools(getDevtoolsState());
@@ -463,4 +464,4 @@ type FilterState = {
 
 ## Examples
 
-See the playground application (`playground/src/devtools/index.tsx`) for a complete React integration example.
+See the [playground inspector](../../playground/src/components/documentEditor.tsx) for a React integration example.

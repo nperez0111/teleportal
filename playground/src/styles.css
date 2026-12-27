@@ -280,7 +280,7 @@ pre {
   flex: 1;
   overflow: auto;
 }
-.inspector-scroll > div {
+.inspector-scroll > teleportal-devtools {
   min-width: 700px;
 }
 @media (max-width: 365px) {

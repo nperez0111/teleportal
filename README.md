@@ -238,37 +238,38 @@ Each subsystem also ships a detailed technical README next to its source:
 
 TelePortal is fully tree-shakeable and exposes focused entry points:
 
-| Entry point                          | What it provides                                             |
-| ------------------------------------ | ------------------------------------------------------------ |
-| `teleportal`                         | Core library and shared types                                |
-| `teleportal/server`                  | Server implementation                                        |
-| `teleportal/providers`               | Client providers and transports                              |
-| `teleportal/providers/worker`        | Shared-worker provider                                       |
-| `teleportal/storage`                 | Storage interfaces and in-memory / unstorage implementations |
-| `teleportal/storage/postgres`        | Postgres storage                                             |
-| `teleportal/storage/s3`              | S3 file storage                                              |
-| `teleportal/http`                    | HTTP + SSE handlers                                          |
-| `teleportal/websocket-server`        | WebSocket server handlers                                    |
-| `teleportal/cloudflare`              | Cloudflare Workers / Durable Objects support                 |
-| `teleportal/protocol`                | Protocol encoding/decoding                                   |
-| `teleportal/protocol/encryption`     | Content encryption protocol                                  |
-| `teleportal/protocols/milestone`     | Milestone (snapshot) RPC                                     |
-| `teleportal/protocols/file`          | File-transfer RPC                                            |
-| `teleportal/protocols/attribution`   | Attribution (authorship) RPC                                 |
-| `teleportal/protocols/key-registry`  | Key-distribution RPC + HTTP management                       |
-| `teleportal/transports`              | Transport middleware (ack, logger, validation, pubsub, ...)  |
-| `teleportal/transports/redis`        | Redis pub/sub transport                                      |
-| `teleportal/transports/nats`         | NATS transport                                               |
-| `teleportal/transports/rate-limiter` | Rate-limiting middleware                                     |
-| `teleportal/token`                   | JWT token utilities and permissions                          |
-| `teleportal/encryption-key`          | Encryption key management                                    |
-| `teleportal/attribution`             | Attribution data model and set operations                    |
-| `teleportal/schema`                  | [Standard Schema adapters](./src/lib/schema/README.md)       |
-| `teleportal/monitoring`              | Prometheus metrics and monitoring                            |
-| `teleportal/devtools`                | DevTools integration                                         |
-| `teleportal/merkle-tree`             | Merkle-tree utilities                                        |
-| `teleportal/movable-tree`            | Collaborative tree operations                                |
-| `teleportal/agent`                   | Server-side document manipulation                            |
+| Entry point                             | What it provides                                             |
+| --------------------------------------- | ------------------------------------------------------------ |
+| `teleportal`                            | Core library and shared types                                |
+| `teleportal/server`                     | Server implementation                                        |
+| `teleportal/providers`                  | Client providers and transports                              |
+| `teleportal/providers/worker`           | Shared-worker provider                                       |
+| `teleportal/storage`                    | Storage interfaces and in-memory / unstorage implementations |
+| `teleportal/storage/postgres`           | Postgres storage                                             |
+| `teleportal/storage/s3`                 | S3 file storage                                              |
+| `teleportal/http`                       | HTTP + SSE handlers                                          |
+| `teleportal/websocket-server`           | WebSocket server handlers                                    |
+| `teleportal/cloudflare`                 | Cloudflare Workers / Durable Objects support                 |
+| `teleportal/protocol`                   | Protocol encoding/decoding                                   |
+| `teleportal/protocol/encryption`        | Content encryption protocol                                  |
+| `teleportal/protocols/milestone`        | Milestone (snapshot) RPC                                     |
+| `teleportal/protocols/file`             | File-transfer RPC                                            |
+| `teleportal/protocols/attribution`      | Attribution (authorship) RPC                                 |
+| `teleportal/protocols/key-registry`     | Key-distribution RPC + HTTP management                       |
+| `teleportal/transports`                 | Transport middleware (ack, logger, validation, pubsub, ...)  |
+| `teleportal/transports/redis`           | Redis pub/sub transport                                      |
+| `teleportal/transports/nats`            | NATS transport                                               |
+| `teleportal/transports/rate-limiter`    | Rate-limiting middleware                                     |
+| `teleportal/token`                      | JWT token utilities and permissions                          |
+| `teleportal/encryption-key`             | Encryption key management                                    |
+| `teleportal/attribution`                | Attribution data model and set operations                    |
+| `teleportal/schema`                     | [Standard Schema adapters](./src/lib/schema/README.md)       |
+| `teleportal/monitoring`                 | Prometheus metrics and monitoring                            |
+| `teleportal/devtools/devframe`          | Devframe hub dock                                            |
+| `teleportal/devtools/tanstack-devtools` | TanStack Devtools plugin                                     |
+| `teleportal/merkle-tree`                | Merkle-tree utilities                                        |
+| `teleportal/movable-tree`               | Collaborative tree operations                                |
+| `teleportal/agent`                      | Server-side document manipulation                            |
 
 ## Development
 

@@ -2,9 +2,15 @@ import { DevtoolsLayout } from "./components/devtools-layout";
 import { getDevtoolsState, type DevtoolsState } from "./state";
 import { devtoolsStyles } from "./styles";
 
-export * from "./state";
-
 const tag = "teleportal-devtools";
+
+/** Hosts can render repeatedly into the same container. */
+export function mountPanel(container: HTMLElement) {
+  if (container.querySelector(`:scope > ${tag}`)) return;
+  defineTeleportalDevtools();
+  // Use the registered element's state even when the renderer is bundled separately.
+  container.append(document.createElement(tag));
+}
 
 export interface TeleportalDevtoolsElement extends HTMLElement {
   state: DevtoolsState;
