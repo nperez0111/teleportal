@@ -8,9 +8,9 @@
     "prosemirror-model": "1.25.13",
     "prosemirror-schema-basic": "^1.2.4",
     "prosemirror-state": "^1.4.3",
-    "prosemirror-view": "1.44.3",
+    "prosemirror-view": "1.44.4",
     "@y/prosemirror": "2.0.0-15",
-    "@y/protocols": "1.0.6-rc.1",
-    "@y/y": "14.0.0-rc.31"
+    "@y/protocols": "1.0.6-0",
+    "@y/y": "14.0.0-22"
   }
 }
