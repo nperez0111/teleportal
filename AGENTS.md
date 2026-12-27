@@ -30,7 +30,7 @@ There are several sub-packages built with documentation:
 - [`teleportal/encryption-key`](./src/encryption-key/README.md) - Encryption key utilities, key wrapping, and key resolvers
 - [`teleportal/protocols/key-registry`](./src/protocols/key-registry/README.md) - Key distribution RPC + HTTP management
 - [`teleportal/monitoring`](./src/monitoring/README.md) - Metrics and monitoring (prometheus & HTTP endpoints)
-- [`teleportal/devtools`](./src/devtools/README.md) - DevTools integration
+- [DevTools](./src/devtools/README.md) - `teleportal/devtools/devframe` and `teleportal/devtools/tanstack-devtools`
 
 ## Code Context
 

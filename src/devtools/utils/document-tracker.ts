@@ -116,7 +116,8 @@ export class DocumentTracker {
           doc.syncPhase = "sync-step-1";
           break;
         case "sync-step-2":
-          doc.syncPhase = "sync-step-2";
+          // A peer can send missing changes after our own handshake completed.
+          if (doc.syncPhase !== "synced") doc.syncPhase = "sync-step-2";
           break;
         case "sync-done":
           doc.lastSynced = doc.lastActivity;

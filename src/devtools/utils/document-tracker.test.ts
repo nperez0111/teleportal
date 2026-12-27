@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { DocMessage } from "teleportal";
-import type { StateVector } from "teleportal/protocol";
+import type { StateVector, SyncStep2UpdateV1 } from "teleportal/protocol";
 import { documentFields, DocumentTracker } from "./document-tracker";
 import { Doc } from "@y/y";
 
@@ -85,6 +85,22 @@ describe("DocumentTracker", () => {
 
     tracker.recordMessage("doc-1", syncDone("doc-1"), "received");
     expect(tracker.getDocument("doc-1")!.syncPhase).toBe("synced");
+  });
+
+  it("keeps a completed handshake when a peer's missing changes arrive", () => {
+    const tracker = new DocumentTracker();
+    const doc = tracker.addDocument("notes", null as any);
+    const changes = new DocMessage("notes", {
+      type: "sync-step-2",
+      update: { version: 1, data: new Uint8Array([0, 0]) as SyncStep2UpdateV1 },
+    });
+    tracker.recordMessage("notes", syncDone("notes"), "received");
+    tracker.recordMessage("notes", changes, "received");
+    expect(doc.syncPhase).toBe("synced");
+    expect(doc.messageCount).toBe(2);
+    tracker.recordMessage("notes", syncStep1("notes"), "sent");
+    tracker.recordMessage("notes", changes, "received");
+    expect(doc.syncPhase).toBe("sync-step-2");
   });
 
   it("resets sync phases on disconnect", () => {

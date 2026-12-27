@@ -1,4 +1,4 @@
-import { createTeleportalDevtools } from "teleportal/devtools";
+import { createTeleportalDevtools } from "teleportal/devtools/tanstack-devtools";
 
 const devtools = createTeleportalDevtools();
 document.getElementById("devtools")!.appendChild(devtools);

@@ -28,10 +28,55 @@ All settings -- including filters, message limit, and panel state -- persist in 
 
 ## Basic Integration
 
+Choose a host below or mount the Web Component directly. All three use the same
+in-page panel. To capture startup traffic, call `getDevtoolsState()` from
+either host entrypoint before creating your providers in development.
+
+### Devframe
+
+Register a dock in the application's browser context. This keeps live documents
+and provider references in the page. The dock uses Devframe's `custom-render`
+client script and needs no server RPC.
+
+```ts
+import { getDevframeClientContext } from "@devframes/hub/client";
+import { defineTeleportalDevtools, teleportalDevframe } from "teleportal/devtools/devframe";
+
+// Run after the embedded hub has initialized.
+const context = getDevframeClientContext();
+if (context) {
+  defineTeleportalDevtools();
+  const dock = context.docks.register(teleportalDevframe());
+  // On application teardown: dock.dispose();
+}
+```
+
+The default renderer specifier is `teleportal/devtools/devframe`. Hosts like
+`@devframes/vite/hub` can resolve package specifiers. For a URL-only host,
+pass the browser URL of a bundled module that re-exports the adapter's default
+export, e.g. `teleportalDevframe("/dev/teleportal-renderer.js")`.
+
+### TanStack Devtools
+
+```ts
+import { TanStackDevtoolsCore } from "@tanstack/devtools";
+import { teleportalDevtoolsPlugin } from "teleportal/devtools/tanstack-devtools";
+
+const tools = new TanStackDevtoolsCore({ plugins: [teleportalDevtoolsPlugin] });
+tools.mount(document.body.appendChild(document.createElement("div")));
+// On application teardown: tools.unmount();
+```
+
+For `@tanstack/react-devtools`, call `defineTeleportalDevtools()` in your browser
+entry and use `{ ...teleportalDevtoolsPlugin, render: createElement("teleportal-devtools") }`
+with React's `createElement`. The React host expects a React element.
+
+### Web Component
+
 Register the Web Component once in your browser entry point:
 
 ```typescript
-import { defineTeleportalDevtools } from "teleportal/devtools";
+import { defineTeleportalDevtools } from "teleportal/devtools/tanstack-devtools";
 
 defineTeleportalDevtools();
 ```
@@ -43,7 +88,7 @@ defineTeleportalDevtools();
 The panel fills its container by default. Its open shadow root isolates the panel styles. You can also create the same element programmatically with automatic registration:
 
 ```typescript
-import { createTeleportalDevtools } from "teleportal/devtools";
+import { createTeleportalDevtools } from "teleportal/devtools/tanstack-devtools";
 
 // Create the devtools element
 const devtoolsElement = createTeleportalDevtools();
@@ -54,98 +99,20 @@ document.body.appendChild(devtoolsElement);
 
 ## React Integration
 
-```tsx
-import { useEffect, useRef } from "react";
-import { createTeleportalDevtools } from "teleportal/devtools";
-
-export function TeleportalDevtoolsPanel() {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const panel = createTeleportalDevtools();
-    containerRef.current.append(panel);
-    return () => panel.remove();
-  }, []);
-
-  return <div ref={containerRef} style={{ height: "100%", width: "100%" }} />;
-}
-```
-
-## Complete Vite + React Integration Example
-
-In a real application you typically want the devtools to appear only during development and to be toggleable so it does not obscure the rest of the UI. The example below shows a bottom-drawer pattern with conditional rendering and proper cleanup.
+Register the element once in your browser entry point. React can then mount and
+remove it directly, while the shared state continues capturing events.
 
 ```tsx
-// src/components/DevtoolsDrawer.tsx
-import { useState, useEffect, useRef } from "react";
-import { createTeleportalDevtools, getDevtoolsState } from "teleportal/devtools";
+import { createElement } from "react";
+import { defineTeleportalDevtools, getDevtoolsState } from "teleportal/devtools/tanstack-devtools";
 
-export function DevtoolsDrawer() {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [state] = useState(() => getDevtoolsState());
+defineTeleportalDevtools();
+getDevtoolsState();
 
-  useEffect(() => {
-    if (!open || !containerRef.current) return;
-
-    const panel = createTeleportalDevtools(state);
-    containerRef.current.append(panel);
-    return () => panel.remove();
-  }, [open, state]);
-
-  return (
-    <>
-      <button
-        onClick={() => setOpen((prev) => !prev)}
-        style={{
-          position: "fixed",
-          bottom: open ? 320 : 8,
-          right: 8,
-          zIndex: 10000,
-        }}
-      >
-        {open ? "Close DevTools" : "Open DevTools"}
-      </button>
-
-      {open && (
-        <div
-          ref={containerRef}
-          style={{
-            position: "fixed",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: 300,
-            zIndex: 9999,
-            borderTop: "2px solid #333",
-          }}
-        />
-      )}
-    </>
-  );
+export function Inspector({ open }: { open: boolean }) {
+  return open ? createElement("teleportal-devtools") : null;
 }
 ```
-
-```tsx
-// src/App.tsx
-import { DevtoolsDrawer } from "./components/DevtoolsDrawer";
-
-function App() {
-  return (
-    <>
-      {/* Your application content */}
-      {import.meta.env.DEV && <DevtoolsDrawer />}
-    </>
-  );
-}
-```
-
-Key points:
-
-- `import.meta.env.DEV` is a Vite built-in that is `true` only during development, so the drawer is tree-shaken out of production builds.
-- The drawer starts collection with `getDevtoolsState()` before the first open. Closing it releases the UI while retaining bounded history.
 
 ## Message Monitoring Capabilities
 
@@ -258,7 +225,7 @@ File transfers run over RPC. Filter to `rpc` messages and look for the `fileUplo
 
 ### DevTools not showing messages
 
-Ensure the devtools element is created **after** the Provider is initialized. The `EventManager` subscribes to `teleportalEventClient` events at construction time. If the devtools are created before the provider emits events, the subscriptions will be in place but no events will flow until the provider connects.
+Call `getDevtoolsState()` before initializing the provider to capture the first handshake. If the renderer is bundled separately, call `defineTeleportalDevtools()` in the application first so the panel uses the application's event stream.
 
 ### High memory usage
 
@@ -276,7 +243,7 @@ Removing the element automatically releases its render subscriptions, timers and
 devtoolsElement.remove();
 ```
 
-Call `destroyDevtoolsState()` from `teleportal/devtools` after removing all panels to stop shared collection and drop its history.
+Call `destroyDevtoolsState()` from either entrypoint after removing all panels to stop shared collection and drop its history.
 
 ## Event System Integration
 

@@ -1,7 +1,6 @@
 import { DocumentPanel, PanelNotice, type PanelName } from "./documentPanel";
 import { useConnectionState } from "../utils/useConnectionState";
-import { useState, useEffect, Suspense } from "react";
-import { TeleportalDevtoolsPanelReact } from "../devtools";
+import { createElement, useState, useEffect, Suspense } from "react";
 import { Editor } from "./editor";
 import { fileService, welcomePageName, type Document } from "../services/fileService";
 import { useProvider } from "../utils/providers";
@@ -336,9 +335,7 @@ export function DocumentEditor({
               <Icon name="close" />
             </button>
           </header>
-          <div className="inspector-scroll">
-            <TeleportalDevtoolsPanelReact />
-          </div>
+          <div className="inspector-scroll">{createElement("teleportal-devtools")}</div>
         </section>
       )}
     </div>

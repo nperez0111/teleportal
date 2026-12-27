@@ -1,9 +1,13 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
-import { StrictMode } from "react";
+import { createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import Shell from "./components/shell";
-import { TeleportalDevtoolsPanelReact } from "./components/devtools";
+import {
+  defineTeleportalDevtools,
+  teleportalDevtoolsPlugin,
+} from "teleportal/devtools/tanstack-devtools";
 
+defineTeleportalDevtools();
 const elem = document.getElementById("root")!;
 const app = (
   <StrictMode>
@@ -21,8 +25,8 @@ const app = (
       }}
       plugins={[
         {
-          name: "TelePortal",
-          render: <TeleportalDevtoolsPanelReact />,
+          ...teleportalDevtoolsPlugin,
+          render: createElement("teleportal-devtools"),
           defaultOpen: true,
         },
       ]}
