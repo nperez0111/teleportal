@@ -32,9 +32,10 @@ if (Bun.argv.includes("--healthcheck")) {
   process.exit(response.ok ? 0 : 1);
 }
 
-// The standalone build embeds the prebuilt web app and never opens a database.
+const preview = Bun.argv.includes("--preview");
+// Prebuilt previews and standalone builds never open the local development database.
 const dev =
-  Bun.isStandaloneExecutable || Bun.env.NODE_ENV === "production"
+  preview || Bun.isStandaloneExecutable || Bun.env.NODE_ENV === "production"
     ? undefined
     : await import("./development");
 const workerOutDir = import.meta.dir + "/../.worker-dist";
@@ -66,10 +67,12 @@ const rateLimitStorage = new UnstorageRateLimitStorage(memoryStorage);
 const keyRegistryStorage = new UnstorageKeyRegistryStorage(backingStorage, {
   keyPrefix: "key-registry",
 });
-const MASTER_SECRET = new TextEncoder().encode("playground-master-secret-change-in-production");
+const MASTER_SECRET = preview
+  ? crypto.getRandomValues(new Uint8Array(32))
+  : new TextEncoder().encode("playground-master-secret-change-in-production");
 
 const tokenManager = createTokenManager({
-  secret: "your-secret-key-here", // In production, use a strong secret
+  secret: preview ? crypto.randomUUID() : "your-secret-key-here",
   expiresIn: 3600, // 1 hour
   issuer: "my-collaborative-app",
 });
@@ -127,16 +130,28 @@ const httpHandler = tokenAuthenticatedHTTPHandler({
 });
 
 const instance = Bun.serve({
+  ...(preview && { hostname: "127.0.0.1" }),
   development: !!dev,
   routes: dev?.routes,
   websocket: ws.websocket,
   async fetch(request, bunServer) {
+    const url = new URL(request.url);
+    const pathname = url.pathname;
+    if (preview) {
+      // Encrypted pages request a grant first, then mint a key on a 404.
+      if (pathname.endsWith(".map")) return new Response(null, { status: 404 });
+      if (
+        pathname.startsWith("/keys/") &&
+        (request.method !== "POST" ||
+          !/^\/keys\/encrypted-[a-f0-9-]{36}\/(grant|mint)$/.test(pathname))
+      ) {
+        return new Response(null, { status: 404 });
+      }
+    }
     if (request.headers.get("upgrade") === "websocket") {
       return ws.handleUpgrade(request, bunServer);
     }
 
-    const url = new URL(request.url);
-    const pathname = url.pathname;
     const distDir = import.meta.dir + "/../dist";
 
     // Just serve the index.html file for the root path
