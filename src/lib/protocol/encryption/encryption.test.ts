@@ -193,7 +193,7 @@ describe("mergeContentEncryptedPayloads", () => {
   });
 
   it("merges structure updates and concatenates sidecars", async () => {
-    const Y = await import("yjs");
+    const Y = await import("@y/y");
     const { encryptUpdateContent, decodeSidecar, restoreContent, mergeSidecars } =
       await import("./content-cipher");
     const { decryptUpdate, generateEncryptionKey } = await import("teleportal/encryption-key");
@@ -201,11 +201,11 @@ describe("mergeContentEncryptedPayloads", () => {
     const key = await generateEncryptionKey();
 
     const docA = new Y.Doc();
-    docA.getText("t").insert(0, "hello");
+    docA.get("t").insert(0, "hello");
     const updateA = Y.encodeStateAsUpdate(docA);
 
     const docB = new Y.Doc();
-    docB.getText("t").insert(0, "world");
+    docB.get("t").insert(0, "world");
     const updateB = Y.encodeStateAsUpdate(docB);
 
     const encA = await encryptUpdateContent(key, updateA, 1);
@@ -235,24 +235,24 @@ describe("mergeContentEncryptedPayloads", () => {
 
     const verifyDoc = new Y.Doc();
     Y.applyUpdateV2(verifyDoc, fullUpdate);
-    expect(verifyDoc.getText("t").toString()).toContain("hello");
-    expect(verifyDoc.getText("t").toString()).toContain("world");
+    expect(verifyDoc.get("t").toString()).toContain("hello");
+    expect(verifyDoc.get("t").toString()).toContain("world");
   });
 
   it("preserves a piggy-backed compaction through the merge", async () => {
     // A compaction attached to one payload must survive merging; dropping it
     // would leave the server's superseded sidecars uncollapsed since the
     // producer already cleared its pending compaction state.
-    const Y = await import("yjs");
+    const Y = await import("@y/y");
     const { encryptUpdateContent } = await import("./content-cipher");
     const { generateEncryptionKey } = await import("teleportal/encryption-key");
     const key = await generateEncryptionKey();
 
     const docA = new Y.Doc();
-    docA.getText("t").insert(0, "hello");
+    docA.get("t").insert(0, "hello");
     const encA = await encryptUpdateContent(key, Y.encodeStateAsUpdateV2(docA), 2);
     const docB = new Y.Doc();
-    docB.getText("t").insert(0, "world");
+    docB.get("t").insert(0, "world");
     const encB = await encryptUpdateContent(key, Y.encodeStateAsUpdateV2(docB), 2);
 
     const compaction = {

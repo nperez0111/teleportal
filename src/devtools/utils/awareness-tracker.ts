@@ -1,4 +1,4 @@
-import { decoding } from "lib0";
+import * as decoding from "lib0/decoding";
 
 type Snapshot = { clientID: number; clock: number; state: unknown };
 export type AwarenessChange = {

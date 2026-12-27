@@ -14,56 +14,56 @@ When deciding how granular your Y.js structure should be, the key question is:
 
 Yjs's merge behavior is **different for each shared type**. Knowing which type gives you which semantics is the core of getting concurrent editing right.
 
-### Y.Map Values: Last-Writer-Wins by `clientID` (not timestamp)
+### Node Attributes: Last-Writer-Wins by `clientID` (not timestamp)
 
 Per the Yjs internals: _"Maps are lists of entries. The last inserted entry for each key is used, and all other duplicates for each key are flagged as deleted."_
 
 When two clients concurrently write different values to the **same key**, Yjs deterministically picks one to win — the client with the **higher `clientID`**, not the later wall-clock timestamp. This matters:
 
-- Concurrent writes **do not merge character-by-character**. `ymap.set("role", "editor")` vs. a concurrent `ymap.set("role", "reader")` resolves to one of those two values atomically, never something like `"readitor"`.
+- Concurrent writes **do not merge character-by-character**. `ymap.setAttr("role", "editor")` vs. a concurrent `ymap.setAttr("role", "reader")` resolves to one of those two values atomically, never something like `"readitor"`.
 - LWW-by-clientID is deterministic but **not intuitive**: a later edit on the lower-`clientID` peer can lose to an earlier edit on the higher-`clientID` peer.
-- **Counters and other read-modify-write patterns silently lose writes.** If both clients read `5`, both write `6`, one write is discarded. Use per-client keys (`ymap.set(ydoc.clientID, value)`) and sum on read, or use a dedicated LWW-with-timestamp library.
+- **Counters and other read-modify-write patterns silently lose writes.** If both clients read `5`, both write `6`, one write is discarded. Use per-client keys (`ymap.setAttr(ydoc.clientID, value)`) and sum on read, or use a dedicated LWW-with-timestamp library.
 
-> `Y.Text` is the exception — it uses a character-level CRDT that _does_ merge concurrent keystrokes. See below.
+> text in a `Y.Node` is the exception — it uses a character-level CRDT that _does_ merge concurrent keystrokes. See below.
 
 ### Group Values by How They Change, Not by What They Describe
 
-- **Always change together** (e.g. `updatedBy` + `updatedAt`): store as a single atomic value. Splitting them into separate Y.Map entries adds CRDT overhead without concurrent-edit benefit, and observers can fire with a `updatedBy` that doesn't match the current `updatedAt`.
+- **Always change together** (e.g. `updatedBy` + `updatedAt`): store as a single atomic value. Splitting them into separate node attributes entries adds CRDT overhead without concurrent-edit benefit, and observers can fire with a `updatedBy` that doesn't match the current `updatedAt`.
 - **Can change independently** (e.g. a document's `title` and its `status`): store as separate entries so concurrent edits to one don't overwrite the other.
-- **User-editable text** (e.g. a title a user types into): use `Y.Text` for character-level merging.
+- **User-editable text** (e.g. a title a user types into): use text in a `Y.Node` for character-level merging.
 - **Value selected from a set** (e.g. a dropdown): use a plain value that overwrites atomically (LWW-by-clientID).
 
 Match Y.js granularity to how your UI actually works.
 
 ```typescript
 // These always change together — combine into one value
-yDoc.set("lastUpdate", `${userId}|${Date.now()}`);
+yDoc.setAttr("lastUpdate", `${userId}|${Date.now()}`);
 // Read: const [updatedBy, updatedAt] = value.split("|");
 
 // These change independently — keep separate
-yDoc.set("name", new Y.Text()); // user types into this
-yDoc.set("role", 0); // user selects from dropdown
-yDoc.set("archived", true); // user toggles a checkbox
+yDoc.setAttr("name", new Y.Node()); // user types into this
+yDoc.setAttr("role", 0); // user selects from dropdown
+yDoc.setAttr("archived", true); // user toggles a checkbox
 ```
 
 ### `Array<Object>` → `Map<id, Object>`
 
-`Y.Array` is correct for append-only sequences (logs, chat messages). For user-editable collections, it has four real problems:
+A sequence of children is correct for append-only sequences (logs, chat messages). For user-editable collections, it has four real problems:
 
 1. **"Move" is actually delete + insert.** Once a shared type is inserted into a document it cannot be relocated. A UI-level reorder must delete the original item and insert a new one. Concurrent edits to the "moved" original are lost because the original item is gone.
 2. **Reorder collisions produce duplicates.** Two clients dragging the same item to different positions delete once and insert twice — the item now appears in two places and Yjs can't tell it's the same thing.
 3. **Index-based references are unstable.** "The item at index 3" changes meaning whenever anyone inserts at a lower index.
 4. **Range-insert interleaving.** Two clients inserting ranges at the same position can produce interleaved output.
 
-Use `Y.Map<id, Y.Map<field, value>>` so each entity has a stable ID, and concurrent edits to _different_ entities never collide.
+Use node attributes so each entity has a stable ID, and concurrent edits to _different_ entities never collide.
 
 ```typescript
-// Bad: Y.Array for a user-editable collection — moves lose data, reorders duplicate
-const yDocuments = new Y.Array<DocumentJSON>();
+// Bad: node children for a user-editable collection — moves lose data, reorders duplicate
+const yDocuments = new Y.Node();
 
-// Good: Y.Map keyed by id — each document is independently editable, reorders are property updates
-const yDocuments = new Y.Map<string, Y.Map<string, any>>();
-// yDocuments.set(doc.id, yDocMap)
+// Good: node attributes keyed by id — each document is independently editable, reorders are property updates
+const yDocuments = new Y.Node();
+// yDocuments.setAttr(doc.id, yDocMap)
 ```
 
 ### Ordering: Use Fractional Indexing, Not Integer Positions
@@ -74,11 +74,11 @@ If the collection has user-controlled order, don't store `index: 0, 1, 2, ...` �
 
 ```typescript
 // Good: fractional index — always room to insert between any two items
-yItem.set("index", "a0");
-yItem.set("index", "a1");
+yItem.setAttr("index", "a0");
+yItem.setAttr("index", "a1");
 // Insert between "a0" and "a1" → "a0m", no collision
 
-// Read: [...yMap.values()].sort((a, b) => a.get("index").localeCompare(b.get("index")))
+// Read: [...Object.values(yMap.getAttrs())].sort((a, b) => a.getAttr("index").localeCompare(b.getAttr("index")))
 ```
 
 Use a library like [`fractional-indexing`](https://github.com/rocicorp/fractional-indexing) for this. Even then, two users inserting at the exact same boundary can tie — resolve by appending the `clientID` as a tiebreaker.
@@ -87,36 +87,36 @@ Use a library like [`fractional-indexing`](https://github.com/rocicorp/fractiona
 
 When a field is an enum — a known, finite set like `"editor" | "reader"` or `"table" | "kanban"` — prefer a numeric code to the string label.
 
-Concurrent writes don't corrupt either form (both are LWW-by-clientID on Y.Map, not character-merged). The reasons are:
+Concurrent writes don't corrupt either form (both are LWW-by-clientID on node attributes, not character-merged). The reasons are:
 
 - **Smaller encoding** in the Yjs binary format.
 - **Cheap to rename labels** without touching documents.
-- **Intent:** numeric code signals "this is a selection, not typed text" — matches the `Y.Text` vs. plain-value split in the next section.
+- **Intent:** numeric code signals "this is a selection, not typed text" — matches the text in a `Y.Node` vs. plain-value split in the next section.
 
 ```typescript
 // OK: string enum — correct but larger and label-coupled
-yMap.set("role", "editor");
+yMap.setAttr("role", "editor");
 
 // Better: numeric enum — compact, label-independent
 const ROLES = ["editor", "reader"] as const;
-yMap.set("role", 0);
-// Read: ROLES[yMap.get("role")] → "editor"
+yMap.setAttr("role", 0);
+// Read: ROLES[yMap.getAttr("role")] → "editor"
 ```
 
-### `Y.Text` Only for Collaboratively Edited Strings
+### Text in a `Y.Node` Only for Collaboratively Edited Strings
 
-`Y.Text` uses a character-level CRDT that merges concurrent keystrokes into a single readable result. Use it where two users might realistically type at the same time — a document title, a paragraph of prose.
+Text in a `Y.Node` uses a character-level CRDT that merges concurrent keystrokes into a single readable result. Use it where two users might realistically type at the same time — a document title, a paragraph of prose.
 
-For strings that are swapped wholesale — dropdown selections, enum labels — use a plain value. `Y.Text` for these is overkill (unused CRDT metadata per character) and wrong (`Y.Text` can't cleanly "replace" — it appends/deletes, producing odd histories and diffs).
+For strings that are swapped wholesale — dropdown selections, enum labels — use a plain value. text in a `Y.Node` for these is overkill (unused CRDT metadata per character) and wrong (text in a `Y.Node` can't cleanly "replace" — it appends/deletes, producing odd histories and diffs).
 
 ```typescript
 // Document title — users may type simultaneously
-const yTitle = new Y.Text();
+const yTitle = new Y.Node();
 yTitle.insert(0, "My Document");
-yDoc.set("title", yTitle);
+yDoc.setAttr("title", yTitle);
 
 // View type — user picks from a dropdown, no concurrent typing
-yView.set("type", 0); // 0 = "table"
+yView.setAttr("type", 0); // 0 = "table"
 ```
 
 ### Awareness, Not the Y.Doc, for Ephemeral State
@@ -139,17 +139,17 @@ for (const [clientID, state] of provider.awareness.getStates()) {
 }
 ```
 
-Putting ephemeral state in the Y.Doc has three real costs: history pollution (every cursor move is a permanent edit), **tombstone accumulation** (see `optimization.md` on Y.Map tombstones), and sync amplification (every move syncs to every peer forever, not just currently-connected ones).
+Putting ephemeral state in the Y.Doc has three real costs: history pollution (every cursor move is a permanent edit), **tombstone accumulation** (see `optimization.md` on node attributes tombstones), and sync amplification (every move syncs to every peer forever, not just currently-connected ones).
 
 Rule of thumb: if the state should disappear when the tab closes, it belongs in Awareness.
 
 ### Single-Writer Keys for Counters and Shared Tallies
 
-Because Y.Map is last-writer-wins by `clientID`, **read-modify-write loses writes** under concurrency:
+Because Each node attribute is last-writer-wins by `clientID`, **read-modify-write loses writes** under concurrency:
 
 ```typescript
 // Bad: concurrent increments silently drop one
-ymap.set("count", (ymap.get("count") ?? 0) + 1);
+ymap.setAttr("count", (ymap.getAttr("count") ?? 0) + 1);
 // Both clients read 5, both write 6, one increment is lost
 ```
 
@@ -157,9 +157,9 @@ The fix is to give each client its own sub-key and aggregate on read:
 
 ```typescript
 // Good: each client writes only to its own slot
-const counts = ymap.get("counts") as Y.Map<number>;
+const counts = ymap.getAttr("counts") as Y.Node;
 const myKey = String(ydoc.clientID);
-counts.set(myKey, (counts.get(myKey) ?? 0) + 1);
+counts.setAttr(myKey, (counts.getAttr(myKey) ?? 0) + 1);
 
 // Read: sum across all clients
 const total = [...counts.values()].reduce((a, b) => a + b, 0);
@@ -177,17 +177,17 @@ For counters that need to survive disconnects but still need proper last-write-w
 
 Not every field needs a CRDT entry of its own:
 
-- **UI-editable fields** (filters, column widths, sort orders) → decomposed `Y.Map` / `Y.Array` for concurrent safety.
+- **UI-editable fields** (filters, column widths, sort orders) → decomposed node attributes / node children for concurrent safety.
 - **Write-once metadata** (`createdAt`, `createdBy`) → a plain value is fine.
 - **Small, rarely-edited data** (enum option lists) → a JSON string is acceptable.
 
 ```typescript
-// Filters: users edit via UI → use Y.Map for concurrent safety
-const yFilters = new Y.Map<string, Y.Map<string, any>>();
+// Filters: users edit via UI → use node attributes for concurrent safety
+const yFilters = new Y.Node();
 
 // Enum options: rarely edited, small → JSON string is fine
-ySchema.set("enum", JSON.stringify(enumOptions));
+ySchema.setAttr("enum", JSON.stringify(enumOptions));
 
 // createdAt: set once, never edited → plain value
-yDoc.set("createdAt", Date.now());
+yDoc.setAttr("createdAt", Date.now());
 ```

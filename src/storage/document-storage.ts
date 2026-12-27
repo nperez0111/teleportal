@@ -1,4 +1,5 @@
-import * as Y from "yjs";
+import { mergeUpdatesV2, parseUpdateMetaV2 } from "../lib/protocol/y-updates";
+import * as Y from "@y/y";
 
 import type { StateVector, UpdateV2, VersionedSyncStep2Update, VersionedUpdate } from "teleportal";
 import { getEmptyStateVector } from "teleportal";
@@ -60,7 +61,7 @@ export async function buildIncomingSidecars(
   decoded: import("../lib/protocol/encryption/encoding").ContentEncryptedPayload,
 ): Promise<IndexedSidecar[]> {
   if (decoded.encryptedSidecars.length === 0) return [];
-  const incomingMeta = Y.parseUpdateMetaV2(decoded.structureUpdate);
+  const incomingMeta = parseUpdateMetaV2(decoded.structureUpdate);
   const index = buildSidecarIndexFromUpdateMeta(incomingMeta);
   if (index.length === 0) return [];
   return Promise.all(
@@ -105,7 +106,7 @@ export function applySidecarUpdate(
  *
  * Updates are appended to a pending log on write (O(1)). Reads materialize
  * the log by batch-merging all pending updates with the base state via a
- * single {@link Y.mergeUpdatesV2} call. This trades storage for CPU: writes
+ * single {@link mergeUpdatesV2} call. This trades storage for CPU: writes
  * are cheaper, reads pay the merge cost.
  *
  * Subclasses implement the storage primitives (append, get base, etc.).
@@ -242,7 +243,7 @@ export abstract class AbstractDocumentStorage implements DocumentStorage {
     if (state.sidecars.length === 0) {
       encryptedSidecars = [];
     } else {
-      const diffMeta = Y.parseUpdateMetaV2(diff);
+      const diffMeta = parseUpdateMetaV2(diff);
       encryptedSidecars = state.sidecars
         .filter((s) => sidecarOverlapsDiff(s.index, diffMeta))
         .map((s) => s.encrypted);
@@ -311,7 +312,7 @@ export abstract class AbstractDocumentStorage implements DocumentStorage {
 function materialize(base: DocumentState | null, pending: PendingUpdate[]): DocumentState {
   const updates: Uint8Array[] = base ? [base.update] : [];
   for (const p of pending) updates.push(p.structureUpdate);
-  const merged = updates.length === 1 ? updates[0] : Y.mergeUpdatesV2(updates);
+  const merged = updates.length === 1 ? updates[0] : mergeUpdatesV2(updates);
 
   let sidecars = base ? [...base.sidecars] : [];
   for (const p of pending) {

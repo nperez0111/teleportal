@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { createStorage, type Storage } from "unstorage";
 import fsDriver from "unstorage/drivers/fs";
 import { MemoryDocumentStorage } from "../src/storage/in-memory/document-storage";
@@ -25,13 +25,13 @@ function wrapUpdate(rawV2: Uint8Array): VersionedUpdate {
 
 function makeUpdate(content: string): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return wrapUpdate(Y.encodeStateAsUpdateV2(doc));
 }
 
 function makeIncrementalUpdate(doc: Y.Doc, text: string, pos: number): VersionedUpdate {
   const sv = Y.encodeStateVector(doc);
-  doc.getText("content").insert(pos, text);
+  doc.get("content").insert(pos, text);
   return wrapUpdate(Y.encodeStateAsUpdateV2(doc, sv));
 }
 
@@ -322,7 +322,7 @@ describe("Tiered Storage Benchmarks", () => {
       const memDirect = new MemoryDocumentStorage(false);
       const doc = new Y.Doc();
       for (let i = 0; i < 200; i++) {
-        doc.getText("content").insert(i, "x");
+        doc.get("content").insert(i, "x");
       }
       const fullUpdate = wrapUpdate(Y.encodeStateAsUpdateV2(doc));
       await memDirect.handleUpdate("overhead-doc", fullUpdate);
@@ -348,7 +348,7 @@ describe("Tiered Storage Benchmarks", () => {
       );
       const doc2 = new Y.Doc();
       for (let i = 0; i < 200; i++) {
-        doc2.getText("content").insert(i, "x");
+        doc2.get("content").insert(i, "x");
       }
       await tieredStore.handleUpdate("overhead-doc", wrapUpdate(Y.encodeStateAsUpdateV2(doc2)));
 

@@ -1,5 +1,5 @@
 import { describe, it, beforeEach, afterEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { Server } from "../src/server/server";
 import { MemoryDocumentStorage } from "../src/storage/in-memory/document-storage";
 import {
@@ -42,7 +42,7 @@ class BenchTransport<Context extends ServerContext> implements Transport<Context
 
 function makeDocUpdate(docId: string, content: string): DocMessage<ServerContext> {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   const update = Y.encodeStateAsUpdateV2(doc);
   return new DocMessage(
     docId,

@@ -1,4 +1,4 @@
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { MovableTree, type TreeNode } from "teleportal/movable-tree";
 
 type PageInfo = {
@@ -16,23 +16,23 @@ export type Page = PageInfo & {
 
 export class Workspace {
   readonly tree: MovableTree<PageInfo>;
-  private fields: Y.Map<Y.Map<string>>;
+  private fields: Y.Node;
 
   constructor(private doc: Y.Doc) {
     this.tree = new MovableTree(doc);
-    this.fields = doc.getMap("pages");
+    this.fields = doc.get("pages");
   }
 
   get profile() {
-    const info = this.doc.getMap<string>("workspace");
-    return { name: info.get("name") ?? "Teleportal", icon: info.get("icon") ?? "" };
+    const info = this.doc.get("workspace");
+    return { name: info.getAttr("name") ?? "Teleportal", icon: info.getAttr("icon") ?? "" };
   }
 
   customize(name: string, icon: string) {
-    const info = this.doc.getMap<string>("workspace");
+    const info = this.doc.get("workspace");
     this.doc.transact(() => {
-      if (name !== this.profile.name) info.set("name", name);
-      if (icon !== this.profile.icon) info.set("icon", icon);
+      if (name !== this.profile.name) info.setAttr("name", name);
+      if (icon !== this.profile.icon) info.setAttr("icon", icon);
     });
   }
 
@@ -44,17 +44,17 @@ export class Workspace {
 
   pages() {
     const result: Page[] = [];
-    function visit(parent: TreeNode<PageInfo>, fields: Y.Map<Y.Map<string>>) {
+    function visit(parent: TreeNode<PageInfo>, fields: Y.Node) {
       const children = parent.children.map((child) => {
         const info = child.meta!;
-        const data = fields.get(child.id);
+        const data = fields.getAttr(child.id);
         const page = {
           ...info,
           id: child.id,
           parentId: parent.parent ? parent.id : undefined,
-          name: data?.get("name") ?? "Untitled",
-          icon: data?.get("icon"),
-          updatedAt: data?.get("updatedAt") ?? info.createdAt,
+          name: data?.getAttr("name") ?? "Untitled",
+          icon: data?.getAttr("icon"),
+          updatedAt: data?.getAttr("updatedAt") ?? info.createdAt,
         };
         return { child, page };
       });
@@ -90,22 +90,22 @@ export class Workspace {
     const parent = (parentId && this.tree.getNode(parentId)) || this.tree.root;
     this.doc.transact(() => {
       parent.createChild(encryption ? { createdAt, encryption } : { createdAt }, id);
-      const fields = new Y.Map<string>();
-      this.fields.set(id, fields);
-      fields.set("name", name);
-      if (icon) fields.set("icon", icon);
-      if (updatedAt !== createdAt) fields.set("updatedAt", updatedAt);
+      const fields = new Y.Node();
+      this.fields.setAttr(id, fields);
+      fields.setAttr("name", name);
+      if (icon) fields.setAttr("icon", icon);
+      if (updatedAt !== createdAt) fields.setAttr("updatedAt", updatedAt);
     });
   }
 
   update(id: string, changes: Partial<Pick<Page, "name" | "icon">>) {
-    const fields = this.fields.get(id);
+    const fields = this.fields.getAttr(id);
     if (!fields) return;
     // Rename commits on blur. Keep it independent of simultaneous moves and icon changes.
     this.doc.transact(() => {
-      if (changes.name) fields.set("name", changes.name);
-      if (changes.icon) fields.set("icon", changes.icon);
-      fields.set("updatedAt", new Date().toISOString());
+      if (changes.name) fields.setAttr("name", changes.name);
+      if (changes.icon) fields.setAttr("icon", changes.icon);
+      fields.setAttr("updatedAt", new Date().toISOString());
     });
   }
 

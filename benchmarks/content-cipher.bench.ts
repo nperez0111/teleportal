@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import {
   stripContent,
   restoreContent,
@@ -17,25 +17,25 @@ function v1(doc: Y.Doc): Uint8Array {
 function makeSmallDoc(): Y.Doc {
   const doc = new Y.Doc();
   doc.clientID = 1;
-  doc.getText("t").insert(0, "Hello World");
-  doc.getText("t").format(0, 5, { bold: true });
+  doc.get("t").insert(0, "Hello World");
+  doc.get("t").format(0, 5, { bold: true });
   return doc;
 }
 
 function makeMediumDoc(): Y.Doc {
   const doc = new Y.Doc();
   doc.clientID = 1;
-  const text = doc.getText("body");
+  const text = doc.get("body");
   for (let i = 0; i < 20; i++) {
     text.insert(text.length, `Sentence ${i}. `);
   }
   text.format(0, 10, { bold: true });
   text.format(20, 10, { italic: true });
-  const map = doc.getMap("meta");
+  const map = doc.get("meta");
   for (let i = 0; i < 10; i++) {
-    map.set(`key${i}`, `value${i}`);
+    map.setAttr(`key${i}`, `value${i}`);
   }
-  doc.getArray("items").insert(
+  doc.get("items").insert(
     0,
     Array.from({ length: 10 }, (_, i) => `item${i}`),
   );
@@ -45,7 +45,7 @@ function makeMediumDoc(): Y.Doc {
 function makeLargeDoc(): Y.Doc {
   const doc = new Y.Doc();
   doc.clientID = 1;
-  const text = doc.getText("t");
+  const text = doc.get("t");
   for (let i = 0; i < 1000; i++) {
     text.insert(i, String.fromCharCode(65 + (i % 26)));
   }
@@ -111,10 +111,10 @@ describe("Content Cipher Benchmarks", () => {
     it("medium doc, ~50% deleted", async () => {
       const doc = makeMediumDoc();
       const { sidecar: oldSidecar } = stripContent(v1(doc), 1);
-      doc.getText("body").delete(0, 50);
-      doc.getMap("meta").delete("key0");
-      doc.getMap("meta").delete("key1");
-      doc.getArray("items").delete(0, 5);
+      doc.get("body").delete(0, 50);
+      doc.get("meta").deleteAttr("key0");
+      doc.get("meta").deleteAttr("key1");
+      doc.get("items").delete(0, 5);
       const { update: structUpdate, sidecar: freshSidecar } = stripContent(v1(doc), 1);
       const merged = mergeSidecars([oldSidecar, freshSidecar]);
 
@@ -133,7 +133,7 @@ describe("Content Cipher Benchmarks", () => {
     it("large doc, all deleted", async () => {
       const doc = makeLargeDoc();
       const { sidecar: oldSidecar } = stripContent(v1(doc), 1);
-      doc.getText("t").delete(0, 1000);
+      doc.get("t").delete(0, 1000);
       const { update: structUpdate } = stripContent(v1(doc), 1);
 
       await bench("gcSidecar large all-deleted", () => gcSidecar(structUpdate, oldSidecar), {
@@ -210,9 +210,9 @@ describe("Content Cipher Benchmarks", () => {
     it("full pipeline: strip + GC + restore (medium, ~50% deleted)", async () => {
       const doc = makeMediumDoc();
       const { sidecar: oldSidecar } = stripContent(v1(doc), 1);
-      doc.getText("body").delete(0, 50);
-      doc.getMap("meta").delete("key0");
-      doc.getArray("items").delete(0, 5);
+      doc.get("body").delete(0, 50);
+      doc.get("meta").deleteAttr("key0");
+      doc.get("items").delete(0, 5);
       const update = v1(doc);
 
       await bench(
@@ -299,9 +299,9 @@ describe("Content Cipher Benchmarks", () => {
     it("full pipeline V1-raw: strip + GC + restore (medium, ~50% deleted)", async () => {
       const doc = makeMediumDoc();
       const { sidecar: oldSidecar } = stripContent(v1(doc), 1, false);
-      doc.getText("body").delete(0, 50);
-      doc.getMap("meta").delete("key0");
-      doc.getArray("items").delete(0, 5);
+      doc.get("body").delete(0, 50);
+      doc.get("meta").deleteAttr("key0");
+      doc.get("items").delete(0, 5);
       const update = v1(doc);
 
       await bench(

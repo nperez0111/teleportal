@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type {
   Message,
   ServerContext,
@@ -21,7 +21,7 @@ import { Server } from "./server";
 
 function createTestUpdate(content = "test"): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return { version: 2, data: Y.encodeStateAsUpdateV2(doc) as Update } as VersionedUpdate;
 }
 

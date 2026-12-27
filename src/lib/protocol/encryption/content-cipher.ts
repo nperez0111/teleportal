@@ -17,7 +17,7 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { digest as sha256 } from "lib0/hash/sha256";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { type EncryptedBinary, encryptUpdate, decryptUpdate } from "teleportal/encryption-key";
 import { encodeContentEncryptedPayload } from "./encoding";
 
@@ -731,7 +731,7 @@ function copyDeleteSet(decoder: UpdateDecoder, encoder: UpdateEncoder): void {
 
   for (let i = 0; i < numClients; i++) {
     decoder.resetDsCurVal();
-    encoder.resetDsCurVal();
+    encoder.resetIdSetCurVal();
 
     const client = decoding.readVarUint(decoder.restDecoder);
     encoding.writeVarUint(encoder.restEncoder, client);
@@ -740,8 +740,8 @@ function copyDeleteSet(decoder: UpdateDecoder, encoder: UpdateEncoder): void {
     encoding.writeVarUint(encoder.restEncoder, numDeletes);
 
     for (let j = 0; j < numDeletes; j++) {
-      encoder.writeDsClock(decoder.readDsClock());
-      encoder.writeDsLen(decoder.readDsLen());
+      encoder.writeIdSetClock(decoder.readDsClock());
+      encoder.writeIdSetLen(decoder.readDsLen());
     }
   }
 }

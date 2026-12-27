@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type {
   AwarenessUpdateMessage,
   Message,
@@ -21,7 +21,7 @@ import {
   applyAwarenessUpdate,
   encodeAwarenessUpdate,
   removeAwarenessStates,
-} from "y-protocols/awareness";
+} from "@y/protocols/awareness";
 import { createEncryptionKey, decryptUpdate, encryptUpdate } from "teleportal/encryption-key";
 import type { EncryptedBinary } from "teleportal/encryption-key";
 import {
@@ -173,7 +173,7 @@ function createMockServer(): Server<ServerContext> {
 
 function createTestUpdate(content = "test"): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   const v2 = Y.encodeStateAsUpdateV2(doc);
   const payload = encodeContentEncryptedPayload({
     structureUpdate: v2,
@@ -760,7 +760,7 @@ describe("Session", () => {
         encSession.addClient(client1 as any);
 
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, "Hello");
+        doc.get("t").insert(0, "Hello");
         const v1Update = Y.encodeStateAsUpdate(doc);
         const { update: structureUpdate, sidecar } = stripContent(v1Update, 1);
         const sidecarBytes = encodeSidecar(sidecar);
@@ -824,7 +824,7 @@ describe("Session", () => {
         });
 
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, "Test");
+        doc.get("t").insert(0, "Test");
         const v1Update = Y.encodeStateAsUpdate(doc);
         const { update: structureUpdate, sidecar } = stripContent(v1Update, 1);
         const sidecarBytes = encodeSidecar(sidecar);
@@ -1444,7 +1444,7 @@ describe("Session", () => {
 
       function createEncryptedUpdate(content = "test") {
         const doc = new Y.Doc();
-        doc.getText("t").insert(0, content);
+        doc.get("t").insert(0, content);
         const v1Update = Y.encodeStateAsUpdate(doc);
         const { update: structureUpdate, sidecar } = stripContent(v1Update, 1);
         const sidecarBytes = encodeSidecar(sidecar);
@@ -1598,7 +1598,7 @@ describe("Session", () => {
 
         for (let i = 0; i < 10; i++) {
           const doc = new Y.Doc();
-          doc.getText("t").insert(0, `update-${i}`);
+          doc.get("t").insert(0, `update-${i}`);
           const v1Update = Y.encodeStateAsUpdate(doc);
           const { update: structureUpdate, sidecar } = stripContent(v1Update, 1);
           const sidecarBytes = encodeSidecar(sidecar);

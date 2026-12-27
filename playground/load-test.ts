@@ -49,7 +49,7 @@ console.log(`Starting load test with ${numUpdates} updates...`);
 const startTime = performance.now();
 
 for (let i = 0; i < numUpdates; i++) {
-  provider.doc.getText("test").insert(i % 10, "x"); // Vary insertion point
+  provider.doc.get("test").insert(i % 10, "x"); // Vary insertion point
 }
 
 const endTime = performance.now();
@@ -58,7 +58,7 @@ const _updatesPerSecond = numUpdates / (totalTime / 1000);
 
 console.log(totalTime.toFixed(2));
 
-console.log("Final document length:", provider.doc.getText("test").length);
+console.log("Final document length:", provider.doc.get("test").length);
 
 try {
   await provider.flush();

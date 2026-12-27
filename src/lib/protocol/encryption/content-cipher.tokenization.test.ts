@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { generateEncryptionKey } from "teleportal/encryption-key";
 import { createKeyedTokenizer, decryptUpdateContent, encryptUpdateContent } from "./content-cipher";
 
@@ -31,7 +31,7 @@ describe("keyed metadata tokenizer", () => {
   it("does not leak the field name and recovers it on decrypt", async () => {
     const { key, bytes } = await rawKeyBytes();
     const doc = new Y.Doc();
-    doc.getMap("m").set("secretField", "value");
+    doc.get("m").setAttr("secretField", "value");
 
     const enc = await encryptUpdateContent(key, Y.encodeStateAsUpdateV2(doc), 2);
     const structureText = Buffer.from(enc.structureUpdate).toString("latin1");
@@ -44,6 +44,6 @@ describe("keyed metadata tokenizer", () => {
     const restored = await decryptUpdateContent(key, enc, 2);
     const out = new Y.Doc();
     Y.applyUpdateV2(out, restored);
-    expect(out.getMap("m").get("secretField")).toBe("value");
+    expect(out.get("m").getAttr("secretField")).toBe("value");
   });
 });

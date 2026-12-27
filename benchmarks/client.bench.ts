@@ -1,6 +1,7 @@
+import { mergeUpdatesV2 } from "../src/lib/protocol/y-updates";
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
-import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness.js";
+import * as Y from "@y/y";
+import { Awareness, encodeAwarenessUpdate } from "@y/protocols/awareness";
 import {
   DocMessage,
   type AwarenessUpdateMessage,
@@ -73,7 +74,7 @@ async function createEncryptionClientPair(docSize = 0) {
   const doc1 = new Y.Doc();
   const doc2 = new Y.Doc();
   if (docSize > 0) {
-    const text = doc1.getText("content");
+    const text = doc1.get("content");
     const chunk = "x".repeat(Math.min(docSize, 1000));
     for (let i = 0; i < docSize; i += chunk.length) {
       text.insert(i, chunk.substring(0, Math.min(chunk.length, docSize - i)));
@@ -106,7 +107,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "initial ");
+      doc.get("content").insert(0, "initial ");
       const client = new EncryptionClient({
         document: "bench-doc",
         ydoc: doc,
@@ -118,7 +119,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "onUpdate (keystroke)",
         async () => {
           const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-            const t = d.getText("content");
+            const t = d.get("content");
             t.insert(t.length, "a");
           });
           await client.onUpdate(versionedUpdate);
@@ -142,7 +143,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "onUpdate (sentence ~40 chars)",
         async () => {
           const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-            const t = d.getText("content");
+            const t = d.get("content");
             t.insert(t.length, SENTENCES[0]);
           });
           await client.onUpdate(versionedUpdate);
@@ -166,7 +167,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "onUpdate (paragraph ~200 chars)",
         async () => {
           const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-            const t = d.getText("content");
+            const t = d.get("content");
             t.insert(t.length, PARAGRAPHS[0]);
           });
           await client.onUpdate(versionedUpdate);
@@ -194,7 +195,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
           `onUpdate keystroke (doc=${size} chars)`,
           async () => {
             const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-              const t = d.getText("content");
+              const t = d.get("content");
               t.insert(t.length, "x");
             });
             await client.onUpdate(versionedUpdate);
@@ -208,7 +209,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "base");
+      doc.get("content").insert(0, "base");
       const client = new EncryptionClient({
         document: "bench-doc",
         ydoc: doc,
@@ -220,7 +221,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const threshold = EncryptionClient.COMPACTION_THRESHOLD;
       for (let i = 0; i < threshold + 5; i++) {
         const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-          d.getText("content").insert(d.getText("content").length, `edit-${i} `);
+          d.get("content").insert(d.get("content").length, `edit-${i} `);
         });
         await client.onUpdate(versionedUpdate);
       }
@@ -230,7 +231,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "onUpdate (normal, post-compaction)",
         async () => {
           const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-            d.getText("content").insert(d.getText("content").length, "n");
+            d.get("content").insert(d.get("content").length, "n");
           });
           await client.onUpdate(versionedUpdate);
         },
@@ -247,7 +248,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
 
       // Pre-generate an encrypted update from client1
       const versionedUpdate = captureIncrementalUpdate(doc1, (d) => {
-        d.getText("content").insert(d.getText("content").length, "k");
+        d.get("content").insert(d.get("content").length, "k");
       });
       const msg = (await client1.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
       const payload = extractPayloadUpdate(msg);
@@ -272,7 +273,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const { client1, doc1 } = await createEncryptionClientPair(100);
 
       const versionedUpdate = captureIncrementalUpdate(doc1, (d) => {
-        d.getText("content").insert(d.getText("content").length, SENTENCES[2]);
+        d.get("content").insert(d.get("content").length, SENTENCES[2]);
       });
       const msg = (await client1.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
       const payload = extractPayloadUpdate(msg);
@@ -297,7 +298,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const senderDoc = new Y.Doc();
-      senderDoc.getText("content").insert(0, "base");
+      senderDoc.get("content").insert(0, "base");
       const sender = new EncryptionClient({
         document: "bench-doc",
         ydoc: senderDoc,
@@ -309,7 +310,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const payloads: VersionedUpdate[] = [];
       for (let i = 0; i < 50; i++) {
         const versionedUpdate = captureIncrementalUpdate(senderDoc, (d) => {
-          d.getText("content").insert(d.getText("content").length, `w${i}`);
+          d.get("content").insert(d.get("content").length, `w${i}`);
         });
         const msg = (await sender.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
         payloads.push(extractPayloadUpdate(msg));
@@ -319,7 +320,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "handleUpdate burst (50 remote edits)",
         async () => {
           const recvDoc = new Y.Doc();
-          recvDoc.getText("content").insert(0, "base");
+          recvDoc.get("content").insert(0, "base");
           const receiver = new EncryptionClient({
             document: "bench-doc",
             ydoc: recvDoc,
@@ -415,7 +416,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
 
       // Simulate offline edits
       for (let i = 0; i < 20; i++) {
-        doc.getText("content").insert(doc.getText("content").length, ` offline-edit-${i}`);
+        doc.get("content").insert(doc.get("content").length, ` offline-edit-${i}`);
       }
 
       // Remote peer has the pre-offline state (empty for worst case)
@@ -505,7 +506,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "hello world");
+      doc.get("content").insert(0, "hello world");
       const client = new EncryptionClient({
         document: "bench-doc",
         ydoc: doc,
@@ -514,7 +515,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       });
 
       const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-        d.getText("content").insert(d.getText("content").length, " more text");
+        d.get("content").insert(d.get("content").length, " more text");
       });
       const msg = (await client.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
 
@@ -532,7 +533,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "test content for id hash");
+      doc.get("content").insert(0, "test content for id hash");
       const client = new EncryptionClient({
         document: "bench-doc",
         ydoc: doc,
@@ -541,7 +542,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       });
 
       const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-        d.getText("content").insert(d.getText("content").length, " extra");
+        d.get("content").insert(d.get("content").length, " extra");
       });
       const msg = (await client.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
 
@@ -575,7 +576,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         const payloads: EncryptedUpdatePayload[] = [];
         for (let i = 0; i < batchSize; i++) {
           const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-            d.getText("content").insert(d.getText("content").length, `batch-${i} `);
+            d.get("content").insert(d.get("content").length, `batch-${i} `);
           });
           const msg = (await client.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
           payloads.push(extractPayloadUpdate(msg).data as EncryptedUpdatePayload);
@@ -632,14 +633,14 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         const doc = new Y.Doc();
         const updates: Uint8Array[] = [];
         for (let i = 0; i < count; i++) {
-          doc.getText("content").insert(doc.getText("content").length, `update-${i} `);
+          doc.get("content").insert(doc.get("content").length, `update-${i} `);
           updates.push(Y.encodeStateAsUpdateV2(doc));
         }
 
         await bench(
           `mergeUpdatesV2 (${count} updates)`,
           () => {
-            Y.mergeUpdatesV2(updates);
+            mergeUpdatesV2(updates);
           },
           { iterations: count > 20 ? 32 : 200 },
         );
@@ -701,13 +702,13 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "base");
+      doc.get("content").insert(0, "base");
 
       // Generate encrypted sidecars
       const sidecars: EncryptedBinary[] = [];
       for (let i = 0; i < 30; i++) {
         const versionedUpdate = captureIncrementalUpdate(doc, (d) => {
-          d.getText("content").insert(d.getText("content").length, `c${i} `);
+          d.get("content").insert(d.get("content").length, `c${i} `);
         });
         const { encryptedSidecar } = await encryptUpdateContent(
           key,
@@ -766,7 +767,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "hash test content");
+      doc.get("content").insert(0, "hash test content");
       const { encryptedSidecar } = await encryptUpdateContent(key, Y.encodeStateAsUpdateV2(doc), 2);
 
       await bench(
@@ -782,13 +783,13 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "payload test");
+      doc.get("content").insert(0, "payload test");
       const structureUpdate = Y.encodeStateAsUpdateV2(doc);
 
       // Pre-generate encrypted sidecars
       const allSidecars: EncryptedBinary[] = [];
       for (let i = 0; i < 10; i++) {
-        doc.getText("content").insert(doc.getText("content").length, ` extra-${i}`);
+        doc.get("content").insert(doc.get("content").length, ` extra-${i}`);
         const { encryptedSidecar } = await encryptUpdateContent(
           key,
           Y.encodeStateAsUpdateV2(doc),
@@ -910,7 +911,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       await bench(
         "local edit → outbound (encrypted)",
         async () => {
-          encProvider.doc.getText("content").insert(encProvider.doc.getText("content").length, "x");
+          encProvider.doc.get("content").insert(encProvider.doc.get("content").length, "x");
           await flush();
         },
         { iterations: 200 },
@@ -935,7 +936,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       await bench(
         "local edit → outbound (plaintext)",
         async () => {
-          ptProvider.doc.getText("content").insert(ptProvider.doc.getText("content").length, "x");
+          ptProvider.doc.get("content").insert(ptProvider.doc.get("content").length, "x");
           await flush();
         },
         { iterations: 200 },
@@ -949,7 +950,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
 
       // Set up a sender to produce encrypted messages
       const senderDoc = new Y.Doc();
-      senderDoc.getText("content").insert(0, "base");
+      senderDoc.get("content").insert(0, "base");
       const sender = new EncryptionClient({
         document: "bench-doc",
         ydoc: senderDoc,
@@ -959,7 +960,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
 
       // Pre-generate an encrypted update
       const versionedUpdate = captureIncrementalUpdate(senderDoc, (d) => {
-        d.getText("content").insert(d.getText("content").length, " remote edit");
+        d.get("content").insert(d.get("content").length, " remote edit");
       });
       const encMsg = (await sender.onUpdate(versionedUpdate)) as DocMessage<ClientContext>;
 
@@ -976,7 +977,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         "remote edit → apply (encrypted provider)",
         async () => {
           const recvDoc = new Y.Doc();
-          recvDoc.getText("content").insert(0, "base");
+          recvDoc.get("content").insert(0, "base");
           const provider = new Provider({
             connection: conn,
             document: "bench-doc",
@@ -1028,7 +1029,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
       await bench(
         "two encrypted providers: edit + sync",
         async () => {
-          provider1.doc.getText("content").insert(provider1.doc.getText("content").length, "s");
+          provider1.doc.get("content").insert(provider1.doc.get("content").length, "s");
           await flush();
           await new Promise((r) => setTimeout(r, 0));
         },
@@ -1068,7 +1069,7 @@ describe("Client Encryption Pipeline Benchmarks", () => {
         await bench(
           `encrypted keystroke (doc=${size} chars)`,
           async () => {
-            provider.doc.getText("content").insert(provider.doc.getText("content").length, "z");
+            provider.doc.get("content").insert(provider.doc.get("content").length, "z");
             await flush();
           },
           { iterations: size > 5_000 ? 64 : 200 },

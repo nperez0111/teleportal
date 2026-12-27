@@ -9,7 +9,7 @@ import {
   Provider,
   teleportalEventClient,
 } from "teleportal/providers";
-import { Doc } from "yjs";
+import { Doc } from "@y/y";
 
 it("detaches only the destroyed owner, even when its document and connection survive", () => {
   const events = new EventManager(new SettingsManager());
@@ -36,12 +36,12 @@ it("detaches only the destroyed owner, even when its document and connection sur
     const state = events.getDocuments()[0]!;
     expect(state.provider).toBe(current);
     const child = new Doc({ guid: "child" });
-    current.doc.getMap("pages").set("child", child);
+    current.doc.get("pages").setAttr("child", child);
     child.load();
     expect(events.getDocuments().map((d) => d.id)).toEqual(["notes", "notes/child"]);
     const changeCount = state.changes.length;
     current.destroy({ destroyDoc: false, destroyConnection: false });
-    current.doc.getText("body").insert(0, "still alive");
+    current.doc.get("body").insert(0, "still alive");
     expect(state.changes).toHaveLength(changeCount);
     teleportalEventClient.emit("teleportal-provider:received-message", {
       connection,

@@ -1,5 +1,5 @@
-import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
-import * as Y from "yjs";
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 
 import {
   AwarenessMessage,
@@ -107,7 +107,7 @@ export function getYDocSource<Context extends ClientContext>({
   /**
    * Batch interval in ms for merging cleartext updates before passing them
    * to the handler. When > 0, rapid Y.Doc updates are accumulated and merged
-   * via `Y.mergeUpdatesV2` so the handler receives fewer, larger updates.
+   * via `mergeUpdatesV2` so the handler receives fewer, larger updates.
    * Set to 0 to disable (every update is forwarded immediately).
    *
    * @default 0

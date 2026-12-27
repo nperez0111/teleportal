@@ -1,5 +1,6 @@
+import { mergeUpdatesV2, parseUpdateMetaV2 } from "../src/lib/protocol/y-updates";
 import { describe, it, beforeEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { MemoryDocumentStorage } from "../src/storage/in-memory/document-storage";
 import { VirtualStorage } from "../src/storage/virtual-storage";
 import { encodeContentEncryptedPayload } from "../src/lib/protocol/encryption/encoding";
@@ -21,13 +22,13 @@ function wrapUpdate(rawV2: Uint8Array): VersionedUpdate {
 
 function makeUpdate(content: string): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return wrapUpdate(Y.encodeStateAsUpdateV2(doc));
 }
 
 function makeIncrementalUpdate(doc: Y.Doc, text: string, pos: number): VersionedUpdate {
   const sv = Y.encodeStateVector(doc);
-  doc.getText("content").insert(pos, text);
+  doc.get("content").insert(pos, text);
   const diff = Y.encodeStateAsUpdateV2(doc, sv);
   return wrapUpdate(diff);
 }
@@ -195,14 +196,14 @@ describe("Storage Benchmarks", () => {
       const updates: Uint8Array[] = [];
       for (let i = 0; i < 100; i++) {
         const sv = Y.encodeStateVector(doc);
-        doc.getText("content").insert(i, `char-${i}-`);
+        doc.get("content").insert(i, `char-${i}-`);
         updates.push(Y.encodeStateAsUpdateV2(doc, sv));
       }
 
       await bench(
         "mergeUpdatesV2 (100 updates)",
         () => {
-          Y.mergeUpdatesV2(updates);
+          mergeUpdatesV2(updates);
         },
         { iterations: 200 },
       );
@@ -246,7 +247,7 @@ describe("Storage Benchmarks", () => {
         await bench(
           `parseUpdateMetaV2 (${size} chars)`,
           () => {
-            Y.parseUpdateMetaV2(update);
+            parseUpdateMetaV2(update);
           },
           { iterations: size > 5_000 ? 100 : 500 },
         );
@@ -259,7 +260,7 @@ describe("Storage Benchmarks", () => {
       await bench(
         "parseUpdateMetaV2 + buildSidecarIndex (1K)",
         () => {
-          const meta = Y.parseUpdateMetaV2(update);
+          const meta = parseUpdateMetaV2(update);
           buildSidecarIndexFromUpdateMeta(meta);
         },
         { iterations: 500 },
@@ -289,7 +290,7 @@ describe("Storage Benchmarks", () => {
       const doc = new Y.Doc();
       // Pre-populate with 500 chars so we measure steady-state cost
       for (let i = 0; i < 500; i++) {
-        doc.getText("content").insert(i, "x");
+        doc.get("content").insert(i, "x");
       }
       const fullUpdate = wrapUpdate(Y.encodeStateAsUpdateV2(doc));
       await storage.handleUpdate("breakdown-doc", fullUpdate);
@@ -307,13 +308,13 @@ describe("Storage Benchmarks", () => {
       // Breakdown: what does mergeUpdatesV2 cost alone at this doc size?
       const existing = Y.encodeStateAsUpdateV2(doc);
       const sv = Y.encodeStateVector(doc);
-      doc.getText("content").insert(0, "z");
+      doc.get("content").insert(0, "z");
       const incremental = Y.encodeStateAsUpdateV2(doc, sv);
 
       await bench(
         "mergeUpdatesV2 alone (500-char base + 1 char)",
         () => {
-          Y.mergeUpdatesV2([existing, incremental]);
+          mergeUpdatesV2([existing, incremental]);
         },
         { iterations: 500 },
       );

@@ -11,8 +11,8 @@ import {
 } from "teleportal/rpc";
 import { Server } from "teleportal/server";
 import { MemoryDocumentStorage } from "teleportal/storage";
-import { Awareness } from "y-protocols/awareness";
-import * as Y from "yjs";
+import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { createAgent } from "./index";
 
 /** Poll until `condition` holds (event-driven wait, no fixed sleeps). */
@@ -70,11 +70,11 @@ describe("createAgent", () => {
   it("preserves a final edit flushed before destroying the agent", async () => {
     const options = { document: "final-edit", context: ctx(), encryptionKey: false as const };
     const agent = await createAgent(server, options);
-    agent.doc.getText("body").insert(0, "hello");
+    agent.doc.get("body").insert(0, "hello");
     await agent.flush();
     agent.destroy();
     using reader = await createAgent(server, options);
-    expect(reader.doc.getText("body").toString()).toBe("hello");
+    expect(reader.doc.get("body").toString()).toBe("hello");
   });
 
   it("returns a synced Provider with doc and awareness", async () => {
@@ -135,7 +135,7 @@ describe("createAgent", () => {
       encryptionKey: false,
     });
 
-    const text = agent.doc.getText("test");
+    const text = agent.doc.get("test");
     text.insert(0, "Hello, World!");
 
     expect(text.toString()).toBe("Hello, World!");
@@ -155,10 +155,10 @@ describe("createAgent", () => {
       encryptionKey: false,
     });
 
-    a.doc.getText("content").insert(0, "written by a");
+    a.doc.get("content").insert(0, "written by a");
 
-    await waitFor(() => b.doc.getText("content").toString() === "written by a");
-    expect(b.doc.getText("content").toString()).toBe("written by a");
+    await waitFor(() => b.doc.get("content").toString() === "written by a");
+    expect(b.doc.get("content").toString()).toBe("written by a");
 
     a.destroy();
     b.destroy();
@@ -297,10 +297,10 @@ describe("createAgent", () => {
       context: ctx({ clientId: "reconnect-peer", userId: "u2", room: "r" }),
       encryptionKey: false,
     });
-    peer.doc.getText("content").insert(0, "after reconnect");
+    peer.doc.get("content").insert(0, "after reconnect");
 
-    await waitFor(() => agent.doc.getText("content").toString() === "after reconnect");
-    expect(agent.doc.getText("content").toString()).toBe("after reconnect");
+    await waitFor(() => agent.doc.get("content").toString() === "after reconnect");
+    expect(agent.doc.get("content").toString()).toBe("after reconnect");
 
     agent.destroy();
     peer.destroy();
@@ -483,10 +483,10 @@ describe("createAgent — encryption", () => {
       encryptionKey: key,
     });
 
-    a.doc.getText("secret").insert(0, "classified");
+    a.doc.get("secret").insert(0, "classified");
 
-    await waitFor(() => b.doc.getText("secret").toString() === "classified");
-    expect(b.doc.getText("secret").toString()).toBe("classified");
+    await waitFor(() => b.doc.get("secret").toString() === "classified");
+    expect(b.doc.get("secret").toString()).toBe("classified");
 
     a.destroy();
     b.destroy();

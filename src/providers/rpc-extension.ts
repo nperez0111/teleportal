@@ -1,5 +1,5 @@
-import type { Awareness } from "y-protocols/awareness";
-import type * as Y from "yjs";
+import type { Awareness } from "@y/protocols/awareness";
+import type * as Y from "@y/y";
 import type { AckMessage, RpcMessage } from "teleportal/protocol";
 import type { RpcClient } from "./rpc-client";
 /**

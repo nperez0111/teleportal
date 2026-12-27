@@ -42,8 +42,8 @@ const provider = await Provider.create({
 await provider.synced;
 
 // Access the Yjs document
-const ymap = provider.doc.getMap("data");
-ymap.set("key", "value");
+const ymap = provider.doc.get("data");
+ymap.setAttr("key", "value");
 
 // Listen to connection state
 provider.on("update", (state) => {
@@ -171,14 +171,14 @@ See the [SharedWorker Connection guide](/guides/shared-worker/) for setup detail
 const ydoc = provider.doc;
 
 // Create Y.js types
-const ytext = ydoc.getText("content");
-const ymap = ydoc.getMap("data");
-const yarray = ydoc.getArray("items");
+const ytext = ydoc.get("content");
+const ymap = ydoc.get("data");
+const yarray = ydoc.get("items");
 
 // Make changes
 ytext.insert(0, "Hello, world!");
-ymap.set("key", "value");
-yarray.push([1, 2, 3]);
+ymap.setAttr("key", "value");
+yarray.insert(yarray.length, [1, 2, 3]);
 ```
 
 ### Listening to Updates

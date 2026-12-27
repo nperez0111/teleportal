@@ -42,7 +42,7 @@ const provider = await WorkerProvider.create({
 await provider.synced;
 
 // Use exactly like a regular Provider
-provider.doc.getText("content").insert(0, "Hello from SharedWorker!");
+provider.doc.get("content").insert(0, "Hello from SharedWorker!");
 ```
 
 ## Worker Script

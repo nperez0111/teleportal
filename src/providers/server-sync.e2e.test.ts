@@ -5,7 +5,7 @@ import { generateEncryptionKey } from "teleportal/encryption-key";
 import { Server } from "teleportal/server";
 import { defaultRateLimitRules } from "teleportal/transports/rate-limiter";
 import { MemoryDocumentStorage } from "teleportal/storage";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { DirectConnection } from "./connection";
 import { Provider } from "./provider";
 import { serverTransport } from "./transports/server";
@@ -36,15 +36,15 @@ async function waitFor(condition: () => boolean, timeoutMs = 2000): Promise<void
   }
 }
 
-/** Wait until a Y.Text field on `doc` satisfies `predicate`. */
+/** Wait until a Y.Node field on `doc` satisfies `predicate`. */
 async function waitForText(
   doc: Y.Doc,
   field: string,
   predicate: (text: string) => boolean,
   timeoutMs = 2000,
 ): Promise<string> {
-  await waitFor(() => predicate(doc.getText(field).toString()), timeoutMs);
-  return doc.getText(field).toString();
+  await waitFor(() => predicate(doc.get(field).toString()), timeoutMs);
+  return doc.get(field).toString();
 }
 
 const ctx = (overrides: Partial<ServerContext> = {}): ServerContext => ({
@@ -201,21 +201,21 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     const { provider: a } = await createClient("doc-2client", { clientId: "a" });
     const { provider: b } = await createClient("doc-2client", { clientId: "b" });
 
-    a.doc.getText("body").insert(0, "hello from A");
+    a.doc.get("body").insert(0, "hello from A");
     await waitForText(b.doc, "body", (t) => t === "hello from A");
 
-    b.doc.getText("body").insert(b.doc.getText("body").length, " and B");
+    b.doc.get("body").insert(b.doc.get("body").length, " and B");
     await waitForText(a.doc, "body", (t) => t === "hello from A and B");
 
-    expect(a.doc.getText("body").toString()).toBe("hello from A and B");
-    expect(b.doc.getText("body").toString()).toBe("hello from A and B");
+    expect(a.doc.get("body").toString()).toBe("hello from A and B");
+    expect(b.doc.get("body").toString()).toBe("hello from A and B");
   });
 
   it("a late-joining client receives already-persisted server state", async () => {
     const { provider: a } = await createClient("doc-late-join", { clientId: "a" });
-    a.doc.getText("body").insert(0, "written before B joined");
+    a.doc.get("body").insert(0, "written before B joined");
     // Let the server persist + broadcast.
-    await waitFor(() => a.doc.getText("body").toString() === "written before B joined");
+    await waitFor(() => a.doc.get("body").toString() === "written before B joined");
 
     const { provider: b } = await createClient("doc-late-join", { clientId: "b" });
     const text = await waitForText(b.doc, "body", (t) => t === "written before B joined");
@@ -231,7 +231,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       clientId: "b",
     });
 
-    a.doc.getText("body").insert(0, "before");
+    a.doc.get("body").insert(0, "before");
     await waitForText(b.doc, "body", (t) => t === "before");
 
     // B disconnects (manual: no auto-reconnect will fire).
@@ -239,10 +239,10 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     expect(connB.state.type).toBe("disconnected");
 
     // A keeps editing while B is away.
-    a.doc.getText("body").insert(a.doc.getText("body").length, " + after");
+    a.doc.get("body").insert(a.doc.get("body").length, " + after");
     await waitForText(a.doc, "body", (t) => t === "before + after");
     // B has NOT seen the new edit yet.
-    expect(b.doc.getText("body").toString()).toBe("before");
+    expect(b.doc.get("body").toString()).toBe("before");
 
     // B reconnects to the same server instance and catches up.
     await connB.connect();
@@ -257,16 +257,16 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       clientId: "b",
     });
 
-    a.doc.getText("body").insert(0, "shared");
+    a.doc.get("body").insert(0, "shared");
     await waitForText(b.doc, "body", (t) => t === "shared");
 
     // B goes offline and edits locally — these updates buffer in the connection.
     await connB.disconnect();
-    b.doc.getText("body").insert(b.doc.getText("body").length, " edited offline");
+    b.doc.get("body").insert(b.doc.get("body").length, " edited offline");
 
     // A does not see B's offline edit yet.
     await new Promise((r) => setTimeout(r, 5));
-    expect(a.doc.getText("body").toString()).toBe("shared");
+    expect(a.doc.get("body").toString()).toBe("shared");
 
     // On reconnect B's buffered edit reaches the server and propagates to A.
     await connB.connect();
@@ -300,7 +300,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       maxReconnectAttempts: 5,
     });
 
-    a.doc.getText("body").insert(0, "v1");
+    a.doc.get("body").insert(0, "v1");
     await waitForText(b.doc, "body", (t) => t === "v1");
 
     // Server evicts B. Because B disconnected from a `connected` state with a
@@ -308,7 +308,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     server.disconnectClient("b", "stream-ended");
 
     // Edit on A around the eviction window.
-    a.doc.getText("body").insert(2, " v2");
+    a.doc.get("body").insert(2, " v2");
 
     // B reconnects on its own and converges without any manual intervention.
     await waitFor(() => connB.state.type === "connected");
@@ -328,7 +328,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       isOnline: true,
     });
 
-    a.doc.getText("body").insert(0, "start");
+    a.doc.get("body").insert(0, "start");
     await waitForText(b.doc, "body", (t) => t === "start");
 
     // Simulate the network dropping: go offline, then evict server-side so the
@@ -338,13 +338,13 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     await waitFor(() => connB.state.type !== "connected");
 
     // A edits while B is offline.
-    a.doc.getText("body").insert(a.doc.getText("body").length, " while-offline");
+    a.doc.get("body").insert(a.doc.get("body").length, " while-offline");
     await waitForText(a.doc, "body", (t) => t === "start while-offline");
 
     // Give any (incorrect) reconnect attempt a chance to run — it must not.
     await new Promise((r) => setTimeout(r, 10));
     expect(connB.state.type).not.toBe("connected");
-    expect(b.doc.getText("body").toString()).toBe("start");
+    expect(b.doc.get("body").toString()).toBe("start");
 
     // Back online: the connection reconnects and B converges.
     netB.dispatchEvent(new Event("online"));
@@ -368,13 +368,13 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     });
 
     // Both synced an empty document — no edits yet.
-    expect(a.doc.getText("body").toString()).toBe("");
-    expect(b.doc.getText("body").toString()).toBe("");
+    expect(a.doc.get("body").toString()).toBe("");
+    expect(b.doc.get("body").toString()).toBe("");
 
     // B disconnects and reconnects back-to-back (the tight window that triggers
     // the race), while A writes the first-ever content in between.
     await connB.disconnect();
-    a.doc.getText("body").insert(0, "first");
+    a.doc.get("body").insert(0, "first");
     await a.flush();
     await connB.connect();
 
@@ -392,7 +392,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
 
     for (let i = 0; i < 5; i++) {
       await connB.disconnect();
-      a.doc.getText("body").insert(a.doc.getText("body").length, `${i}`);
+      a.doc.get("body").insert(a.doc.get("body").length, `${i}`);
       // Ensure A's edit is acknowledged by the server before B reconnects, so
       // B's re-sync (sync-step-1) is guaranteed to observe it. Without this the
       // reconnect can race A's still-in-flight write and miss it for a cycle.
@@ -401,8 +401,8 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       await waitForText(b.doc, "body", (t) => t === "01234".slice(0, i + 1));
     }
 
-    expect(b.doc.getText("body").toString()).toBe("01234");
-    expect(a.doc.getText("body").toString()).toBe("01234");
+    expect(b.doc.get("body").toString()).toBe("01234");
+    expect(a.doc.get("body").toString()).toBe("01234");
   });
 
   // --- Concurrent offline edits from BOTH clients (CRDT conflict merge) ---
@@ -423,17 +423,17 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       });
 
       // Establish a shared base both clients agree on.
-      a.doc.getText("body").insert(0, "base");
+      a.doc.get("body").insert(0, "base");
       await waitForText(b.doc, "body", (t) => t === "base");
 
       // Both go offline, then edit concurrently (independent, causally unrelated).
       await connA.disconnect();
       await connB.disconnect();
-      a.doc.getText("body").insert(0, "A-"); // prepend
-      b.doc.getText("body").insert(b.doc.getText("body").length, "-B"); // append
+      a.doc.get("body").insert(0, "A-"); // prepend
+      b.doc.get("body").insert(b.doc.get("body").length, "-B"); // append
       // Neither peer has seen the other's offline edit.
-      expect(a.doc.getText("body").toString()).toBe("A-base");
-      expect(b.doc.getText("body").toString()).toBe("base-B");
+      expect(a.doc.get("body").toString()).toBe("A-base");
+      expect(b.doc.get("body").toString()).toBe("base-B");
 
       // Reconnect in the specified order; buffered edits flush and merge.
       if (order === "A-then-B") {
@@ -560,15 +560,15 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     await b.synced;
 
     // A -> B across nodes.
-    a.doc.getText("body").insert(0, "from node-a");
+    a.doc.get("body").insert(0, "from node-a");
     await waitForText(b.doc, "body", (t) => t === "from node-a");
 
     // B -> A back across nodes (and no double-apply corrupts the text).
-    b.doc.getText("body").insert(b.doc.getText("body").length, " + node-b");
+    b.doc.get("body").insert(b.doc.get("body").length, " + node-b");
     await waitForText(a.doc, "body", (t) => t === "from node-a + node-b");
 
-    expect(a.doc.getText("body").toString()).toBe("from node-a + node-b");
-    expect(b.doc.getText("body").toString()).toBe("from node-a + node-b");
+    expect(a.doc.get("body").toString()).toBe("from node-a + node-b");
+    expect(b.doc.get("body").toString()).toBe("from node-a + node-b");
   });
 
   // --- Subdocuments over a real server session ---
@@ -582,7 +582,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     // same connection.
     const subdoc = new Y.Doc();
     const guid = subdoc.guid;
-    a.doc.getMap("children").set("child", subdoc);
+    a.doc.get("children").setAttr("child", subdoc);
     subdoc.load();
 
     // Wait for A's child provider to open and sync.
@@ -591,12 +591,12 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     await childA.synced;
 
     // Write into the subdoc on A.
-    subdoc.getText("body").insert(0, "subdoc content");
+    subdoc.get("body").insert(0, "subdoc content");
 
     // B loads the same subdoc (its parent map replicated the reference) and
     // must receive the subdoc content through its own server session.
-    await waitFor(() => b.doc.getMap("children").has("child"));
-    const subdocB = b.doc.getMap("children").get("child") as Y.Doc;
+    await waitFor(() => b.doc.get("children").hasAttr("child"));
+    const subdocB = b.doc.get("children").getAttr("child") as Y.Doc;
     subdocB.load();
     await waitFor(() => b.subdocs.has(guid));
     const childB = b.subdocs.get(guid)!;
@@ -607,12 +607,12 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
 
     // Unloading the subdoc on A destroys its child provider without tearing the
     // shared parent connection.
-    a.doc.getMap("children").delete("child");
+    a.doc.get("children").deleteAttr("child");
     await waitFor(() => !a.subdocs.has(guid));
     expect(a.subdocs.has(guid)).toBe(false);
     // Parent connection survives the subdoc unload.
     const { connection: _c } = await createClient("doc-subdoc-parent", { clientId: "probe" });
-    expect(a.doc.getMap("children").has("child")).toBe(false);
+    expect(a.doc.get("children").hasAttr("child")).toBe(false);
   });
 
   // --- Multiple documents multiplexed over ONE connection ---
@@ -630,8 +630,8 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     cleanups.push(() => p2.destroy({ destroyConnection: false }));
     await p2.synced;
 
-    p1.doc.getText("body").insert(0, "one");
-    p2.doc.getText("body").insert(0, "two");
+    p1.doc.get("body").insert(0, "one");
+    p2.doc.get("body").insert(0, "two");
     await p1.flush();
     await p2.flush();
 
@@ -648,7 +648,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
 
   it("switchDocument preserves the connection and destroys the old document", async () => {
     const { provider: p1, connection } = await createClient("doc-switch-1", { clientId: "sw" });
-    p1.doc.getText("body").insert(0, "on doc 1");
+    p1.doc.get("body").insert(0, "on doc 1");
     await p1.flush();
 
     // Switch to a second document on the SAME connection.
@@ -665,8 +665,8 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     expect(connection.state.type).toBe("connected");
 
     // The new document is independent and empty; writing to it persists.
-    expect(p2.doc.getText("body").toString()).toBe("");
-    p2.doc.getText("body").insert(0, "on doc 2");
+    expect(p2.doc.get("body").toString()).toBe("");
+    p2.doc.get("body").insert(0, "on doc 2");
     await p2.flush();
 
     const { provider: r2 } = await createClient("doc-switch-2", { clientId: "sw-reader" });
@@ -693,7 +693,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
       });
       const { connection: connB } = await createClient("doc-dispose", { clientId: "b" });
 
-      a.doc.getText("body").insert(0, "live");
+      a.doc.get("body").insert(0, "live");
       await a.flush();
 
       // Dispose the whole server while both clients are connected. Each
@@ -776,7 +776,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     });
 
     // Writer's edits flow to the read-only client (reads are allowed).
-    writer.doc.getText("body").insert(0, "allowed write");
+    writer.doc.get("body").insert(0, "allowed write");
     expect(await waitForText(reader.doc, "body", (t) => t === "allowed write")).toBe(
       "allowed write",
     );
@@ -785,7 +785,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     // with an `auth-message` (permission:"denied"). The core security invariant:
     // the denied edit must NEVER reach the authorized peer, and must NEVER be
     // persisted server-side.
-    reader.doc.getText("body").insert(reader.doc.getText("body").length, " DENIED");
+    reader.doc.get("body").insert(reader.doc.get("body").length, " DENIED");
 
     // The denial surfaces to the provider as an inbound-apply-error diagnostic
     // (auth-message → apply throws → caught, not fatal). The connection stays
@@ -794,7 +794,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     expect(readerConn.state.type).toBe("connected");
 
     // The denied content never reached the writer...
-    expect(writer.doc.getText("body").toString()).toBe("allowed write");
+    expect(writer.doc.get("body").toString()).toBe("allowed write");
 
     // ...and never persisted: a fresh authorized reader reconstructs only the
     // authorized content, with no trace of " DENIED".
@@ -802,7 +802,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     expect(await waitForText(verify.doc, "body", (t) => t === "allowed write")).toBe(
       "allowed write",
     );
-    expect(verify.doc.getText("body").toString()).not.toContain("DENIED");
+    expect(verify.doc.get("body").toString()).not.toContain("DENIED");
   });
 
   // --- Encryption: wrong-key isolation over the loopback ---
@@ -841,7 +841,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     await a.synced;
     await b.synced;
 
-    a.doc.getText("body").insert(0, SECRET);
+    a.doc.get("body").insert(0, SECRET);
     expect(await waitForText(b.doc, "body", (t) => t === SECRET)).toBe(SECRET);
 
     // A wrong-key client joins the SAME encrypted document. The server accepts
@@ -851,12 +851,12 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     bad.synced.catch(() => {});
     await new Promise((r) => setTimeout(r, 20));
 
-    expect(bad.doc.getText("body").toString()).not.toBe(SECRET);
+    expect(bad.doc.get("body").toString()).not.toBe(SECRET);
     expect(JSON.stringify(bad.doc.toJSON())).not.toContain(SECRET);
 
     // Correct-key clients are unaffected by the intruder.
-    expect(a.doc.getText("body").toString()).toBe(SECRET);
-    expect(b.doc.getText("body").toString()).toBe(SECRET);
+    expect(a.doc.get("body").toString()).toBe(SECRET);
+    expect(b.doc.get("body").toString()).toBe(SECRET);
 
     // Server storage is opaque: no plaintext SECRET anywhere in persisted bytes.
     // A persisted PendingUpdate is { structureUpdate, sidecars: [{ encrypted }] };
@@ -929,11 +929,11 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     });
 
     // A small edit is accepted and persists.
-    provider.doc.getText("body").insert(0, "small");
+    provider.doc.get("body").insert(0, "small");
     await provider.flush();
 
     // A large edit exceeds maxMessageSize and is permanently rejected.
-    provider.doc.getText("body").insert(provider.doc.getText("body").length, "X".repeat(2000));
+    provider.doc.get("body").insert(provider.doc.get("body").length, "X".repeat(2000));
 
     // The client observes the permanent rejection and issues a resync.
     await waitFor(() => rejected.length > 0);
@@ -1006,7 +1006,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     await provider.synced;
 
     // First write is denied → auth-message → reactive refresh fires.
-    provider.doc.getText("body").insert(0, "needs-auth");
+    provider.doc.get("body").insert(0, "needs-auth");
 
     // Exactly one refresh, and after reconnect the write is now authorized and
     // persists server-side.
@@ -1035,7 +1035,7 @@ describe("Provider ↔ Server sync e2e (in-process serverTransport)", () => {
     const { provider: writer, connection: writerConn } = await createClient(doc, {
       clientId: "writer",
     });
-    writer.doc.getText("body").insert(0, "persisted before cleanup");
+    writer.doc.get("body").insert(0, "persisted before cleanup");
     await writer.flush();
     await writerConn.disconnect();
 

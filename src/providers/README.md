@@ -451,8 +451,8 @@ await provider.loaded;
 await provider.synced;
 
 // Access the Yjs document
-const ymap = provider.doc.getMap("data");
-ymap.set("key", "value");
+const ymap = provider.doc.get("data");
+ymap.setAttr("key", "value");
 
 // Listen to connection state
 provider.on("update", (state) => {

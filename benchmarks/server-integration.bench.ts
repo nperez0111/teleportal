@@ -1,5 +1,5 @@
 import { describe, it, beforeEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { Server } from "../src/server/server";
 import { MemoryDocumentStorage } from "../src/storage/in-memory/document-storage";
 import {
@@ -63,7 +63,7 @@ function wrapUpdate(rawV2: Uint8Array): VersionedUpdate {
 
 function makeDocUpdate(docId: string, content: string): DocMessage<ServerContext> {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return new DocMessage(
     docId,
     { type: "update", update: wrapUpdate(Y.encodeStateAsUpdateV2(doc)) },
@@ -79,7 +79,7 @@ function makeIncrementalDocUpdate(
   pos: number,
 ): DocMessage<ServerContext> {
   const sv = Y.encodeStateVector(doc);
-  doc.getText("content").insert(pos, text);
+  doc.get("content").insert(pos, text);
   const diff = Y.encodeStateAsUpdateV2(doc, sv);
   return new DocMessage(
     docId,

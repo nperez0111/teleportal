@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import crossws from "crossws/adapters/bun";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { generateEncryptionKey } from "teleportal/encryption-key";
 import {
   InMemoryPubSub,
@@ -115,7 +115,7 @@ describe("encrypted sync e2e: two clients via server", () => {
 
     await performSyncHandshake(clientA, session, serverClientA, inboxA);
 
-    ydocA.getText("body").insert(0, "hello from A");
+    ydocA.get("body").insert(0, "hello from A");
     await sendUpdateToServer(clientA, ydocA, session, serverClientA);
 
     const ydocB = new Y.Doc();
@@ -130,7 +130,7 @@ describe("encrypted sync e2e: two clients via server", () => {
 
     await performSyncHandshake(clientB, session, serverClientB, inboxB);
 
-    expect(ydocB.getText("body").toString()).toBe("hello from A");
+    expect(ydocB.get("body").toString()).toBe("hello from A");
 
     clientA.destroy();
     clientB.destroy();
@@ -164,7 +164,7 @@ describe("encrypted sync e2e: two clients via server", () => {
 
     await performSyncHandshake(clientA, session, serverClientA, inboxA);
 
-    ydocA.getText("body").insert(0, "hello");
+    ydocA.get("body").insert(0, "hello");
     inboxA.length = 0;
     inboxB.length = 0;
     await sendUpdateToServer(clientA, ydocA, session, serverClientA);
@@ -172,25 +172,25 @@ describe("encrypted sync e2e: two clients via server", () => {
     session.addClient(serverClientB);
     await performSyncHandshake(clientB, session, serverClientB, inboxB);
 
-    expect(ydocB.getText("body").toString()).toBe("hello");
+    expect(ydocB.get("body").toString()).toBe("hello");
 
-    ydocB.getText("body").insert(5, " world");
+    ydocB.get("body").insert(5, " world");
     inboxA.length = 0;
     inboxB.length = 0;
     await sendUpdateToServer(clientB, ydocB, session, serverClientB);
     await applyBroadcastedUpdates(clientA, inboxA);
 
-    expect(ydocA.getText("body").toString()).toBe("hello world");
-    expect(ydocB.getText("body").toString()).toBe("hello world");
+    expect(ydocA.get("body").toString()).toBe("hello world");
+    expect(ydocB.get("body").toString()).toBe("hello world");
 
-    ydocA.getText("body").insert(11, "!");
+    ydocA.get("body").insert(11, "!");
     inboxA.length = 0;
     inboxB.length = 0;
     await sendUpdateToServer(clientA, ydocA, session, serverClientA);
     await applyBroadcastedUpdates(clientB, inboxB);
 
-    expect(ydocA.getText("body").toString()).toBe("hello world!");
-    expect(ydocB.getText("body").toString()).toBe("hello world!");
+    expect(ydocA.get("body").toString()).toBe("hello world!");
+    expect(ydocB.get("body").toString()).toBe("hello world!");
 
     clientA.destroy();
     clientB.destroy();
@@ -224,17 +224,17 @@ describe("encrypted sync e2e: two clients via server", () => {
 
     await performSyncHandshake(clientA, session, serverClientA, inboxA);
 
-    ydocA.getText("body").insert(0, "base");
+    ydocA.get("body").insert(0, "base");
     inboxA.length = 0;
     inboxB.length = 0;
     await sendUpdateToServer(clientA, ydocA, session, serverClientA);
 
     session.addClient(serverClientB);
     await performSyncHandshake(clientB, session, serverClientB, inboxB);
-    expect(ydocB.getText("body").toString()).toBe("base");
+    expect(ydocB.get("body").toString()).toBe("base");
 
-    ydocA.getText("body").insert(0, "A:");
-    ydocB.getText("body").insert(4, ":B");
+    ydocA.get("body").insert(0, "A:");
+    ydocB.get("body").insert(4, ":B");
 
     inboxA.length = 0;
     inboxB.length = 0;
@@ -248,8 +248,8 @@ describe("encrypted sync e2e: two clients via server", () => {
 
     await applyBroadcastedUpdates(clientA, inboxA);
 
-    expect(ydocA.getText("body").toString()).toBe(ydocB.getText("body").toString());
-    const text = ydocA.getText("body").toString();
+    expect(ydocA.get("body").toString()).toBe(ydocB.get("body").toString());
+    const text = ydocA.get("body").toString();
     expect(text).toContain("A:");
     expect(text).toContain("base");
     expect(text).toContain(":B");
@@ -278,8 +278,8 @@ describe("encrypted sync e2e: two clients via server", () => {
     await performSyncHandshake(clientA, session, serverClientA, inboxA);
 
     // Client A makes edits (single transaction batch) then sends one update
-    ydocA.getText("body").insert(0, "hello from A");
-    ydocA.getText("title").insert(0, "My Title");
+    ydocA.get("body").insert(0, "hello from A");
+    ydocA.get("title").insert(0, "My Title");
     await sendUpdateToServer(clientA, ydocA, session, serverClientA);
 
     // Client B joins late
@@ -294,8 +294,8 @@ describe("encrypted sync e2e: two clients via server", () => {
     session.addClient(serverClientB);
     await performSyncHandshake(clientB, session, serverClientB, inboxB);
 
-    expect(ydocB.getText("body").toString()).toBe("hello from A");
-    expect(ydocB.getText("title").toString()).toBe("My Title");
+    expect(ydocB.get("body").toString()).toBe("hello from A");
+    expect(ydocB.get("title").toString()).toBe("My Title");
 
     clientA.destroy();
     clientB.destroy();
@@ -466,7 +466,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     } catch {
       return null;
     }
-    return probe.getText("body").toString();
+    return probe.get("body").toString();
   }
 
   function waitForSync(provider: Provider, timeoutMs = 5000): Promise<void> {
@@ -497,21 +497,21 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
       const timer = setTimeout(() => {
         cleanup();
         reject(
-          new Error(`Timed out waiting for content. Current: "${ydoc.getText(field).toString()}"`),
+          new Error(`Timed out waiting for content. Current: "${ydoc.get(field).toString()}"`),
         );
       }, timeoutMs);
       const cleanup = () => {
         clearTimeout(timer);
-        ydoc.getText(field).unobserve(check);
+        ydoc.get(field).unobserve(check);
       };
       const check = () => {
-        const text = ydoc.getText(field).toString();
+        const text = ydoc.get(field).toString();
         if (predicate(text)) {
           cleanup();
           resolve(text);
         }
       };
-      ydoc.getText(field).observe(check);
+      ydoc.get(field).observe(check);
       check();
     });
   }
@@ -540,7 +540,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     const { provider: p1, connection: c1 } = await createProvider(docId);
     await waitForSync(p1);
 
-    p1.doc.getText("body").insert(0, "persisted text");
+    p1.doc.get("body").insert(0, "persisted text");
     await waitForPersisted();
 
     p1.destroy();
@@ -551,7 +551,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     // Event-driven wait instead of a fixed sleep: p2 syncs the persisted state.
     await waitForContent(p2.doc, "body", (t) => t === "persisted text");
 
-    expect(p2.doc.getText("body").toString()).toBe("persisted text");
+    expect(p2.doc.get("body").toString()).toBe("persisted text");
   });
 
   // --- Offline persistence: server-down restore ---
@@ -576,7 +576,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(p1);
 
-    p1.doc.getText("body").insert(0, "secret offline data");
+    p1.doc.get("body").insert(0, "secret offline data");
     // The outgoing edit persists asynchronously via the transport seam, and a
     // sidecar can land before its structure update. Wait until the backing store
     // genuinely reconstructs the edit before tearing the writer down.
@@ -634,7 +634,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
       p1.destroy();
     });
     await waitForSync(p1);
-    p1.doc.getText("body").insert(0, "data while online");
+    p1.doc.get("body").insert(0, "data while online");
     await waitUntil(
       async () => (await reconstructBody(makeStore(), docId, key)) === "data while online",
     );
@@ -680,7 +680,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     const { provider: pA } = await createProvider(docId);
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "hello from A");
+    pA.doc.get("body").insert(0, "hello from A");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProvider(docId);
@@ -689,7 +689,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     const text = await waitForContent(pB.doc, "body", (t) => t === "hello from A");
     expect(text).toBe("hello from A");
 
-    pB.doc.getText("body").insert(text.length, " and B");
+    pB.doc.get("body").insert(text.length, " and B");
     const final = await waitForContent(pA.doc, "body", (t) => t === "hello from A and B");
     expect(final).toBe("hello from A and B");
   });
@@ -704,7 +704,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "encrypted hello");
+    pA.doc.get("body").insert(0, "encrypted hello");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProvider(docId, {
@@ -724,7 +724,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "hello");
+    pA.doc.get("body").insert(0, "hello");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProvider(docId, {
@@ -733,11 +733,11 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pB);
     await waitForContent(pB.doc, "body", (t) => t === "hello");
 
-    pB.doc.getText("body").insert(5, " world");
+    pB.doc.get("body").insert(5, " world");
     const textA = await waitForContent(pA.doc, "body", (t) => t === "hello world");
     expect(textA).toBe("hello world");
 
-    pA.doc.getText("body").insert(11, "!");
+    pA.doc.get("body").insert(11, "!");
     const textB = await waitForContent(pB.doc, "body", (t) => t === "hello world!");
     expect(textB).toBe("hello world!");
   });
@@ -750,7 +750,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     const { provider: pA } = await createProvider(docId);
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "before disconnect");
+    pA.doc.get("body").insert(0, "before disconnect");
     await new Promise((r) => setTimeout(r, 1));
 
     // Second client connects, syncs, disconnects, reconnects
@@ -783,7 +783,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await conn2.disconnect();
 
     // Write to A while B is disconnected
-    pA.doc.getText("body").insert(17, " + after");
+    pA.doc.get("body").insert(17, " + after");
     await new Promise((r) => setTimeout(r, 1));
 
     // Reconnect B
@@ -811,7 +811,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pA);
 
     // Client A writes content before B connects
-    pA.doc.getText("body").insert(0, "before disconnect");
+    pA.doc.get("body").insert(0, "before disconnect");
     await new Promise((r) => setTimeout(r, 1));
 
     // Client B connects with encryption and auto-reconnect enabled
@@ -844,7 +844,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await conn2.disconnect();
 
     // Client A writes more content while B is disconnected
-    pA.doc.getText("body").insert(17, " + after");
+    pA.doc.get("body").insert(17, " + after");
     await new Promise((r) => setTimeout(r, 1));
 
     // Client B reconnects
@@ -922,8 +922,8 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     const { provider: p2 } = await createProvider(docId);
     await waitForSync(p2);
 
-    expect(p1.doc.getText("body").toString()).toBe("");
-    expect(p2.doc.getText("body").toString()).toBe("");
+    expect(p1.doc.get("body").toString()).toBe("");
+    expect(p2.doc.get("body").toString()).toBe("");
   });
 
   it("encrypted client syncs empty document without hanging", async () => {
@@ -939,8 +939,8 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(p2);
 
-    expect(p1.doc.getText("body").toString()).toBe("");
-    expect(p2.doc.getText("body").toString()).toBe("");
+    expect(p1.doc.get("body").toString()).toBe("");
+    expect(p2.doc.get("body").toString()).toBe("");
   });
 
   // --- Rapid updates ---
@@ -956,7 +956,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
 
     // Fire 20 rapid edits
     for (let i = 0; i < 20; i++) {
-      pA.doc.getText("body").insert(pA.doc.getText("body").length, `${i} `);
+      pA.doc.get("body").insert(pA.doc.get("body").length, `${i} `);
     }
 
     const expected = Array.from({ length: 20 }, (_, i) => `${i} `).join("");
@@ -995,8 +995,8 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(p1);
     await waitForSync(p2);
 
-    p1.doc.getText("body").insert(0, "doc one");
-    p2.doc.getText("body").insert(0, "doc two");
+    p1.doc.get("body").insert(0, "doc one");
+    p2.doc.get("body").insert(0, "doc two");
 
     await new Promise((r) => setTimeout(r, 1));
 
@@ -1053,7 +1053,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
 
     // Fire 20 rapid edits
     for (let i = 0; i < 20; i++) {
-      pA.doc.getText("body").insert(pA.doc.getText("body").length, `${i} `);
+      pA.doc.get("body").insert(pA.doc.get("body").length, `${i} `);
     }
 
     const expected = Array.from({ length: 20 }, (_, i) => `${i} `).join("");
@@ -1092,8 +1092,8 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(p1);
     await waitForSync(p2);
 
-    p1.doc.getText("body").insert(0, "encrypted doc one");
-    p2.doc.getText("body").insert(0, "encrypted doc two");
+    p1.doc.get("body").insert(0, "encrypted doc one");
+    p2.doc.get("body").insert(0, "encrypted doc two");
 
     await new Promise((r) => setTimeout(r, 1));
 
@@ -1154,9 +1154,9 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pC);
 
     // Each client writes different content
-    pA.doc.getText("body").insert(0, "AAA");
-    pB.doc.getText("body").insert(0, "BBB");
-    pC.doc.getText("body").insert(0, "CCC");
+    pA.doc.get("body").insert(0, "AAA");
+    pB.doc.get("body").insert(0, "BBB");
+    pC.doc.get("body").insert(0, "CCC");
 
     // Wait for all three to converge - each should see all three contributions
     const predicate = (t: string) => t.includes("AAA") && t.includes("BBB") && t.includes("CCC");
@@ -1225,7 +1225,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(p1);
 
-    p1.doc.getText("body").insert(0, "persisted secret");
+    p1.doc.get("body").insert(0, "persisted secret");
 
     // Wait until the encrypted write has actually reached server storage before
     // tearing p1 down. A bare `setTimeout` here is a timing guess: under load the
@@ -1261,7 +1261,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, secretText);
+    pA.doc.get("body").insert(0, secretText);
 
     // Poll until the update reaches server storage (key is namespaced as room/docId).
     // With merge-on-read, updates land in the pending log, not in the base state.
@@ -1298,7 +1298,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     for (const entry of pending) {
       Y.applyUpdateV2(stripped, entry.structureUpdate);
     }
-    expect(stripped.getText("body").toString()).not.toBe(secretText);
+    expect(stripped.get("body").toString()).not.toBe(secretText);
 
     // But a client with the correct key can still read the content
     const { provider: pB } = await createProvider(docId, {
@@ -1318,18 +1318,18 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pA);
 
     // YMap with nested structure
-    const settings = pA.doc.getMap("settings");
-    settings.set("theme", "dark");
-    settings.set("fontSize", 14);
-    const nested = new Y.Map<string>();
-    nested.set("key", "value");
-    settings.set("nested", nested);
+    const settings = pA.doc.get("settings");
+    settings.setAttr("theme", "dark");
+    settings.setAttr("fontSize", 14);
+    const nested = new Y.Node();
+    nested.setAttr("key", "value");
+    settings.setAttr("nested", nested);
 
     // YArray
-    pA.doc.getArray("items").push(["item1", "item2", "item3"]);
+    pA.doc.get("items").push(["item1", "item2", "item3"]);
 
     // YText with formatting
-    const body = pA.doc.getText("body");
+    const body = pA.doc.get("body");
     body.insert(0, "formatted text");
     body.format(0, 9, { bold: true });
 
@@ -1342,15 +1342,15 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pB);
     await waitForContent(pB.doc, "body", (t) => t === "formatted text");
 
-    expect(pB.doc.getMap("settings").get("theme")).toBe("dark");
-    expect(pB.doc.getMap("settings").get("fontSize")).toBe(14);
-    expect((pB.doc.getMap("settings").get("nested") as Y.Map<string>).get("key")).toBe("value");
-    expect(pB.doc.getArray("items").toArray()).toEqual(["item1", "item2", "item3"]);
+    expect(pB.doc.get("settings").getAttr("theme")).toBe("dark");
+    expect(pB.doc.get("settings").getAttr("fontSize")).toBe(14);
+    expect((pB.doc.get("settings").getAttr("nested") as Y.Node).getAttr("key")).toBe("value");
+    expect(pB.doc.get("items").toArray()).toEqual(["item1", "item2", "item3"]);
 
-    const delta = pB.doc.getText("body").toDelta();
+    const delta = pB.doc.get("body").toDelta().toJSON().children;
     expect(delta).toEqual([
-      { insert: "formatted", attributes: { bold: true } },
-      { insert: " text" },
+      { type: "insert", insert: "formatted", format: { bold: true } },
+      { type: "insert", insert: " text" },
     ]);
   });
 
@@ -1362,7 +1362,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(pA);
 
-    pA.doc.getText("body").insert(0, "hello");
+    pA.doc.get("body").insert(0, "hello");
     await new Promise((r) => setTimeout(r, 1));
 
     const { provider: pB } = await createProvider(docId, {
@@ -1371,10 +1371,10 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     await waitForSync(pB);
     await waitForContent(pB.doc, "body", (t) => t === "hello");
 
-    pA.doc.getText("body").insert(5, " world");
+    pA.doc.get("body").insert(5, " world");
     await waitForContent(pB.doc, "body", (t) => t === "hello world");
 
-    pB.doc.getText("body").insert(11, "!!!");
+    pB.doc.get("body").insert(11, "!!!");
     await waitForContent(pA.doc, "body", (t) => t.includes("!!!"));
 
     // Tear down both original clients
@@ -1415,7 +1415,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
       encryptionKey: key,
     });
     await waitForSync(p1);
-    p1.doc.getText("body").insert(0, "round1");
+    p1.doc.get("body").insert(0, "round1");
     await waitForPersisted("round1");
     p1.destroy();
     await c1.disconnect();
@@ -1426,7 +1426,7 @@ describe("encrypted sync e2e: full WebSocket transport", () => {
     });
     await waitForSync(p2);
     await waitForContent(p2.doc, "body", (t) => t === "round1");
-    p2.doc.getText("body").insert(6, " round2");
+    p2.doc.get("body").insert(6, " round2");
     await waitForPersisted("round1 round2");
     p2.destroy();
     await c2.disconnect();
@@ -1590,7 +1590,7 @@ describe("attribution e2e: full WebSocket transport", () => {
     const { provider } = await createProvider("attr-unenc");
     await waitForSync(provider);
 
-    provider.doc.getText("body").insert(0, "hello world");
+    provider.doc.get("body").insert(0, "hello world");
 
     const activity = await waitFor(
       () => provider.rpc.attribution.getActivity(),
@@ -1604,7 +1604,7 @@ describe("attribution e2e: full WebSocket transport", () => {
     const { provider } = await createProvider("attr-enc", { encryptionKey: key });
     await waitForSync(provider);
 
-    provider.doc.getText("body").insert(0, "encrypted hello");
+    provider.doc.get("body").insert(0, "encrypted hello");
 
     const activity = await waitFor(
       () => provider.rpc.attribution.getActivity(),
@@ -1618,9 +1618,9 @@ describe("attribution e2e: full WebSocket transport", () => {
     const { provider } = await createProvider("attr-enc-range", { encryptionKey: key });
     await waitForSync(provider);
 
-    provider.doc.getText("body").insert(0, "hello");
+    provider.doc.get("body").insert(0, "hello");
 
-    const text = provider.doc.getText("body");
+    const text = provider.doc.get("body");
     const segments = await waitFor(
       () => {
         provider.rpc.attribution.invalidateCache();
@@ -1638,7 +1638,7 @@ describe("attribution e2e: full WebSocket transport", () => {
     const { provider } = await createProvider("attr-enc-map", { encryptionKey: key });
     await waitForSync(provider);
 
-    provider.doc.getText("body").insert(0, "data");
+    provider.doc.get("body").insert(0, "data");
 
     const map = await waitFor(
       () => provider.rpc.attribution.getMap(),

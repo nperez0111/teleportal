@@ -1,6 +1,6 @@
+import { mergeUpdatesV2 } from "../y-updates";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import * as Y from "yjs";
 
 import type { Update } from "teleportal";
 import { EncryptedBinary } from "teleportal/encryption-key";
@@ -160,7 +160,7 @@ export function isEmptyContentEncryptedPayload(payload: EncryptedUpdatePayload):
 
 /**
  * Merges multiple {@link EncryptedUpdatePayload}s into a single payload.
- * Structure updates are merged via `Y.mergeUpdatesV2` (empty structures are
+ * Structure updates are merged via `mergeUpdatesV2` (empty structures are
  * dropped to avoid tripping the Y.js parser). Encrypted sidecars are
  * concatenated. At most one {@link SidecarCompaction} is preserved (the first
  * found); the rest will re-compact on a later round.
@@ -180,7 +180,7 @@ export function mergeContentEncryptedPayloads(
     if (a.structureUpdate.length > 0) structures.push(a.structureUpdate);
     if (b.structureUpdate.length > 0) structures.push(b.structureUpdate);
     const mergedStructure =
-      structures.length === 0 ? new Uint8Array(0) : Y.mergeUpdatesV2(structures);
+      structures.length === 0 ? new Uint8Array(0) : mergeUpdatesV2(structures);
     return encodeContentEncryptedPayload({
       structureUpdate: mergedStructure,
       encryptedSidecars: [...a.encryptedSidecars, ...b.encryptedSidecars],
@@ -197,7 +197,7 @@ export function mergeContentEncryptedPayloads(
 
   for (const payload of payloads) {
     const decoded = decodeContentEncryptedPayload(payload);
-    // Y.mergeUpdatesV2 cannot parse a zero-length update (the form produced
+    // mergeUpdatesV2 cannot parse a zero-length update (the form produced
     // by getEmptyContentEncryptedPayload), so drop empty structure updates
     // before merging. Sidecars are preserved regardless of structure-update
     // length.
@@ -217,8 +217,7 @@ export function mergeContentEncryptedPayloads(
     }
   }
 
-  const mergedStructure =
-    structures.length === 0 ? new Uint8Array(0) : Y.mergeUpdatesV2(structures);
+  const mergedStructure = structures.length === 0 ? new Uint8Array(0) : mergeUpdatesV2(structures);
 
   return encodeContentEncryptedPayload({
     structureUpdate: mergedStructure,

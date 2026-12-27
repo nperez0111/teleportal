@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { createEncryptionKey, EncryptedBinary } from "teleportal/encryption-key";
 import type { Update, VersionedUpdate } from "teleportal";
 import {
@@ -41,7 +41,7 @@ describe("IDB-like storage round-trip (via MemoryDocumentStorage)", () => {
 
   it("stores and retrieves a plaintext (fake-encrypted) document", async () => {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "hello world");
+    doc.get("body").insert(0, "hello world");
     const v2 = Y.encodeStateAsUpdateV2(doc);
 
     const payload = makeContentEncryptedUpdate(v2);
@@ -58,14 +58,14 @@ describe("IDB-like storage round-trip (via MemoryDocumentStorage)", () => {
 
     const reconstructed = new Y.Doc();
     Y.applyUpdateV2(reconstructed, restored);
-    expect(reconstructed.getText("body").toString()).toBe("hello world");
+    expect(reconstructed.get("body").toString()).toBe("hello world");
   });
 
   it("round-trips a real encrypted document", async () => {
     const keyResolver = createEncryptionKey();
     const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "encrypted content");
+    doc.get("body").insert(0, "encrypted content");
     const v2 = Y.encodeStateAsUpdateV2(doc);
 
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(key, v2, 2);
@@ -92,12 +92,12 @@ describe("IDB-like storage round-trip (via MemoryDocumentStorage)", () => {
 
     const reconstructed = new Y.Doc();
     Y.applyUpdateV2(reconstructed, restored);
-    expect(reconstructed.getText("body").toString()).toBe("encrypted content");
+    expect(reconstructed.get("body").toString()).toBe("encrypted content");
   });
 
   it("re-applied update converges to the same CRDT state", async () => {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "base");
+    doc.get("body").insert(0, "base");
     const v2 = Y.encodeStateAsUpdateV2(doc);
     const payload = makeContentEncryptedUpdate(v2);
     await storage.handleUpdate("doc-noop", envelopeUpdate(payload));
@@ -118,17 +118,17 @@ describe("IDB-like storage round-trip (via MemoryDocumentStorage)", () => {
     const doc = new Y.Doc();
     let prevSV = Y.encodeStateVectorFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
 
-    doc.getText("body").insert(0, "a");
+    doc.get("body").insert(0, "a");
     const v2a = Y.encodeStateAsUpdateV2(doc, prevSV);
     prevSV = Y.encodeStateVector(doc);
     await storage.handleUpdate("doc-inc", envelopeUpdate(makeContentEncryptedUpdate(v2a)));
 
-    doc.getText("body").insert(1, "b");
+    doc.get("body").insert(1, "b");
     const v2b = Y.encodeStateAsUpdateV2(doc, prevSV);
     prevSV = Y.encodeStateVector(doc);
     await storage.handleUpdate("doc-inc", envelopeUpdate(makeContentEncryptedUpdate(v2b)));
 
-    doc.getText("body").insert(2, "c");
+    doc.get("body").insert(2, "c");
     const v2c = Y.encodeStateAsUpdateV2(doc, prevSV);
     await storage.handleUpdate("doc-inc", envelopeUpdate(makeContentEncryptedUpdate(v2c)));
 
@@ -141,7 +141,7 @@ describe("IDB-like storage round-trip (via MemoryDocumentStorage)", () => {
 
     const reconstructed = new Y.Doc();
     Y.applyUpdateV2(reconstructed, restored);
-    expect(reconstructed.getText("body").toString()).toBe("abc");
+    expect(reconstructed.get("body").toString()).toBe("abc");
   });
 });
 
@@ -158,7 +158,7 @@ describe("at-rest secrecy (encrypted vs plaintext)", () => {
     const storage = new MemoryDocumentStorage(true);
 
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, MARKER);
+    doc.get("body").insert(0, MARKER);
     const v2 = Y.encodeStateAsUpdateV2(doc);
 
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(key, v2, 2);
@@ -203,7 +203,7 @@ describe("at-rest secrecy (encrypted vs plaintext)", () => {
     const storage = new MemoryDocumentStorage(false);
 
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, MARKER);
+    doc.get("body").insert(0, MARKER);
     const v2 = Y.encodeStateAsUpdateV2(doc);
     const payload = makeContentEncryptedUpdate(v2);
     await storage.handleUpdate("doc-plain", envelopeUpdate(payload));

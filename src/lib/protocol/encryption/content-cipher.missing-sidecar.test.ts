@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { stripContent, restoreContent, type Sidecar } from "./content-cipher";
 
 /**
@@ -24,7 +24,7 @@ describe("restoreContent with incomplete sidecar", () => {
 
   it("throws when a string item's sidecar entry is missing", () => {
     const { structureUpdate, sidecar } = stripDoc((doc) => {
-      doc.getText("t").insert(0, "hello world");
+      doc.get("t").insert(0, "hello world");
     });
 
     expect(sidecar.entries.length).toBeGreaterThan(0);
@@ -37,9 +37,9 @@ describe("restoreContent with incomplete sidecar", () => {
 
   it("throws when only some of several entries are missing", () => {
     const { structureUpdate, sidecar } = stripDoc((doc) => {
-      doc.getMap("m").set("k", "value");
-      doc.getText("t").insert(0, "abc");
-      doc.getArray("a").insert(0, [1, 2, 3]);
+      doc.get("m").setAttr("k", "value");
+      doc.get("t").insert(0, "abc");
+      doc.get("a").insert(0, [1, 2, 3]);
     });
 
     expect(sidecar.entries.length).toBeGreaterThan(1);
@@ -56,22 +56,22 @@ describe("restoreContent with incomplete sidecar", () => {
 
   it("still restores correctly when the full sidecar is present", () => {
     const { structureUpdate, sidecar } = stripDoc((doc) => {
-      doc.getText("t").insert(0, "hello world");
-      doc.getMap("m").set("k", "v");
+      doc.get("t").insert(0, "hello world");
+      doc.get("m").setAttr("k", "v");
     });
 
     const restored = restoreContent(structureUpdate, sidecar, 2);
     const out = new Y.Doc();
     Y.applyUpdateV2(out, restored);
-    expect(out.getText("t").toString()).toBe("hello world");
-    expect(out.getMap("m").get("k")).toBe("v");
+    expect(out.get("t").toString()).toBe("hello world");
+    expect(out.get("m").getAttr("k")).toBe("v");
   });
 
   it("does not throw for documents with only non-encryptable content (deletes)", () => {
     // A doc whose only structure is a deletion produces no encryptable entries;
     // restoreContent with an empty sidecar must succeed.
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "abc");
     // Capture the delete-only update by diffing before/after.
     const before = Y.encodeStateVector(doc);

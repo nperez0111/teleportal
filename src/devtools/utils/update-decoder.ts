@@ -4,7 +4,7 @@ import {
   decodeContentEncryptedPayload,
   type EncryptedUpdatePayload,
 } from "teleportal/protocol/encryption";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 /**
  * A single concrete operation carried by a Y.js update, in terms a human can
@@ -150,7 +150,7 @@ export function decodeUpdateOps(update: VersionedUpdate): DecodedUpdateOps {
   let deleteCount = 0;
   let deletedLength = 0;
   for (const [client, items] of ds.clients) {
-    for (const item of items) {
+    for (const item of items.getIds()) {
       ops.push({
         kind: "delete",
         client,

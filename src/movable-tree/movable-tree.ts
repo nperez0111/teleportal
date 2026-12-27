@@ -1,4 +1,4 @@
-import type * as Y from "yjs";
+import type * as Y from "@y/y";
 
 /** Id of the visible tree root. Always a valid parent, never a valid child. */
 export const ROOT = "__root__";
@@ -6,7 +6,7 @@ export const ROOT = "__root__";
 export const TRASH = "__trash__";
 
 /**
- * Wire form of a move operation, stored in the Y.Array. A fixed-position tuple
+ * Wire form of a move operation, stored in the Y.Node. A fixed-position tuple
  * (not a keyed object) because the log is grow-only: Y.js ContentAny repeats
  * object key strings in every element, tuples avoid that overhead entirely.
  */
@@ -34,7 +34,7 @@ export interface TreeSnapshot<TMeta> {
 }
 
 export interface MovableTreeOptions {
-  /** Name of the Y.Array holding the op log. Defaults to `"movable-tree"`. */
+  /** Name of the Y.Node holding the op log. Defaults to `"movable-tree"`. */
   typeName?: string;
   /**
    * Lamport tie-break id. Defaults to `doc.clientID`. Must be unique per
@@ -84,7 +84,7 @@ const decodeOp = <TMeta>(enc: EncodedOp<TMeta>): MoveOp<TMeta> => ({
  * A movable tree CRDT on a Y.Doc, implementing Kleppmann et al.,
  * "A highly-available move operation for replicated trees".
  *
- * The shared state is a grow-only op *set* in a Y.Array; the tree itself is
+ * The shared state is a grow-only op *set* in a Y.Node; the tree itself is
  * derived local state, kept convergent by replaying ops in Lamport-timestamp
  * order via the paper's undo/do/redo scheme. Concurrent moves can never
  * produce a cycle: ops are applied in timestamp order and an op whose move
@@ -94,7 +94,7 @@ export class MovableTree<TMeta = Record<string, unknown>> {
   readonly root: TreeNode<TMeta>;
   readonly trash: TreeNode<TMeta>;
 
-  #yarray: Y.Array<EncodedOp<TMeta>>;
+  #yarray: Y.Node;
   #log: LogEntry<TMeta>[] = [];
   #nodes = new Map<string, Edge<TMeta>>();
   #children = new Map<string, Set<string>>();
@@ -108,7 +108,7 @@ export class MovableTree<TMeta = Record<string, unknown>> {
   constructor(doc: Y.Doc, options: MovableTreeOptions = {}) {
     this.#replicaId = options.replicaId ?? doc.clientID;
     const generateId = options.generateId ?? (() => crypto.randomUUID());
-    this.#yarray = doc.getArray(options.typeName ?? "movable-tree");
+    this.#yarray = doc.get(options.typeName ?? "movable-tree");
     this.#internals = {
       edge: (id) => this.#nodes.get(id),
       childIds: (id) => this.#children.get(id),
@@ -175,10 +175,11 @@ export class MovableTree<TMeta = Record<string, unknown>> {
     this.#yarray.push([Object.freeze(op) as EncodedOp<TMeta>]);
   }
 
-  #observer = (event: Y.YArrayEvent<EncodedOp<TMeta>>): void => {
+  #observer = (event: Y.YEvent<any>): void => {
     const inserted: EncodedOp<TMeta>[] = [];
-    for (const delta of event.changes.delta) {
-      if (delta.insert) inserted.push(...(delta.insert as EncodedOp<TMeta>[]));
+    for (const delta of event.delta.children) {
+      if ("insert" in delta && Array.isArray(delta.insert))
+        inserted.push(...(delta.insert as EncodedOp<TMeta>[]));
     }
     if (this.#integrateBatch(inserted)) {
       for (const listener of this.#listeners) listener();

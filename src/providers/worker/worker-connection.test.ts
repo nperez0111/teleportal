@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach, spyOn } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { AckMessage, DocMessage } from "teleportal";
 import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
 import type { VersionedUpdate } from "teleportal/protocol";
@@ -10,7 +10,7 @@ import { ConnectionWorkerManager } from "./connection-worker-manager";
 
 function makeDocUpdate(docName: string, text = "hello"): DocMessage<any> {
   const doc = new Y.Doc();
-  doc.getText("t").insert(0, text);
+  doc.get("t").insert(0, text);
   const payload = encodeContentEncryptedPayload({
     structureUpdate: Y.encodeStateAsUpdateV2(doc),
     encryptedSidecars: [],

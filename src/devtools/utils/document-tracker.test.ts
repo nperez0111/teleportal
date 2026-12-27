@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { DocMessage } from "teleportal";
 import type { StateVector } from "teleportal/protocol";
 import { documentFields, DocumentTracker } from "./document-tracker";
-import { Doc } from "yjs";
+import { Doc } from "@y/y";
 
 function syncStep1(doc: string): DocMessage<any> {
   return new DocMessage(doc, { type: "sync-step-1", sv: new Uint8Array([0]) as StateVector });
@@ -24,11 +24,11 @@ describe("DocumentTracker", () => {
     const second = add("second");
     const ids = () => tracker.getAllDocuments().map((doc) => doc.id);
     expect(ids()).toEqual(["first", "second"]);
-    second.getText().insert(0, "edit");
+    second.get().insert(0, "edit");
     tracker.recordMessage("first", syncDone("first"), "received");
     add("third");
     expect(ids()).toEqual(["second", "first", "third"]);
-    first.getText().insert(0, "edit");
+    first.get().insert(0, "edit");
     expect(ids()).toEqual(["first", "second", "third"]);
     tracker.clear();
   });
@@ -37,17 +37,16 @@ describe("DocumentTracker", () => {
     const tracker = new DocumentTracker();
     const workspace = new Doc();
     const page = new Doc();
-    workspace.getMap("pages");
-    page.get("pages"); // Untyped placeholder, not a page field.
-    page.getXmlFragment("document");
+    workspace.get("pages");
+    page.get("document");
     const root = tracker.addDocument("workspace", { document: "workspace", doc: workspace } as any);
     const child = tracker.addDocument("page", root.provider);
     expect(documentFields(child)).toEqual([]);
     tracker.addDocument("page", { document: "page", doc: page } as any);
     expect(documentFields(root).map(([name]) => name)).toEqual(["pages"]);
     expect(documentFields(child).map(([name]) => name)).toEqual(["document"]);
-    page.getMap("pages");
-    expect(documentFields(child).map(([name]) => name)).toEqual(["pages", "document"]);
+    page.get("pages");
+    expect(documentFields(child).map(([name]) => name)).toEqual(["document", "pages"]);
     tracker.clear();
     page.destroy();
     workspace.destroy();
@@ -61,7 +60,7 @@ describe("DocumentTracker", () => {
       document: "notes",
       state: { type: "disconnected" },
     } as any);
-    const text = doc.getText("body");
+    const text = doc.get("body");
     text.insert(0, "offline");
     expect(state.changes[0]).toMatchObject({ local: true, roots: ["body"] });
     expect(state.offlineChanges).toBe(1);

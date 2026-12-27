@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import {
   encodeContentEncryptedPayload,
   decodeContentEncryptedPayload,
@@ -23,7 +23,7 @@ describe("Protocol Benchmarks", () => {
 
     it("encode - small payload", async () => {
       const doc = new Y.Doc();
-      doc.getText("t").insert(0, "hello world");
+      doc.get("t").insert(0, "hello world");
       const update = Y.encodeStateAsUpdateV2(doc);
 
       await bench(
@@ -103,7 +103,7 @@ describe("Protocol Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("t").insert(0, "hello");
+      doc.get("t").insert(0, "hello");
 
       const client = new EncryptionClient({
         document: "bench-doc",
@@ -151,7 +151,7 @@ describe("Protocol Benchmarks", () => {
       const keyResolver = createEncryptionKey();
       const key = await keyResolver.resolve({ document: "test-doc", connection: {} as any });
       const doc = new Y.Doc();
-      doc.getText("t").insert(0, "benchmark content");
+      doc.get("t").insert(0, "benchmark content");
 
       const client = new EncryptionClient({
         document: "bench-doc",

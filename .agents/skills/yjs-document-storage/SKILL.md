@@ -22,7 +22,7 @@ Apply these guidelines when:
 
 - Designing the shape of a new Y.Doc
 - Adding a new field, collection, or entity to an existing Y.Doc
-- Reviewing code that calls `Y.Map.set`, `Y.Array.insert`, `new Y.Text`, or serializes structures into Y.js values
+- Reviewing code that calls `Y.Node.setAttr`, `Y.Node.insert`, `new Y.Node`, or serializes structures into Y.js values
 - Debugging a sync/merge anomaly (corrupted strings, lost writes on concurrent edits, oversized documents)
 - Splitting data across Y.Docs for permissions or lazy-loading
 
@@ -38,29 +38,29 @@ For each pair of fields ask: _"Will two users ever edit these at the same time?"
 
 - **Always change together** (e.g. `updatedBy` + `updatedAt`) → one atomic value.
 - **Can change independently** (e.g. `title` vs. `status`) → separate entries.
-- **User types into it** → `Y.Text`. **Selected from a set** → plain value.
+- **User types into it** → text in a `Y.Node`. **Selected from a set** → plain value.
 
 Match Y.js granularity to your UI's editing surface.
 
 ### 3. `Array<Object>` → `Map<id, Object>` (CRITICAL)
 
-`Y.Array<Object>` is fine for append-only lists (logs, chat), but breaks for user-editable collections. A "move" is actually `delete` + `insert`, which creates a _new_ item — concurrent edits to the "moved" original are lost, and two users reordering can produce duplicates. Index-based references also shift on concurrent inserts.
+A sequence in a `Y.Node` is fine for append-only lists (logs, chat), but breaks for user-editable collections. A "move" is actually `delete` + `insert`, which creates a _new_ item — concurrent edits to the "moved" original are lost, and two users reordering can produce duplicates. Index-based references also shift on concurrent inserts.
 
-Use `Y.Map<id, Y.Map<field, value>>` so each entity has a stable identity. For user-controlled ordering, use **fractional indexing** (string indices between neighbors) rather than integer positions, which collide when two users reorder at the same time.
+Use node attributes so each entity has a stable identity. For user-controlled ordering, use **fractional indexing** (string indices between neighbors) rather than integer positions, which collide when two users reorder at the same time.
 
 ### 4. Known Set of Strings → Number (HIGH)
 
-Y.Map value writes are **last-writer-wins by `clientID`** (the client with the higher `clientID` wins — not the later timestamp). Concurrent writes of different string values don't corrupt each other (no character-level merge happens on a Y.Map string — that only happens with `Y.Text`). But numbers are still preferred for known enums:
+Writes to node attributes are **last-writer-wins by `clientID`** (the client with the higher `clientID` wins — not the later timestamp). Concurrent writes of different string values don't corrupt each other (no character-level merge happens on a string stored as an attribute — that only happens with text in a `Y.Node`). But numbers are still preferred for known enums:
 
 - **Smaller encoding** in the Yjs binary format than short strings.
 - **Cheap to change** the string labels without migrating every document.
-- **Clear intent**: "this is a choice, not typed text" — matches `Y.Text` vs. plain-value guidance in principle 9.
+- **Clear intent**: "this is a choice, not typed text" — matches text in a `Y.Node` vs. plain-value guidance in principle 9.
 
 ### 5. Think About What the User Can Edit (HIGH)
 
 Not everything needs granular CRDT storage:
 
-- **UI-editable** (filters, column widths) → decomposed Y.Map / Y.Array.
+- **UI-editable** (filters, column widths) → decomposed node attributes / node children.
 - **Write-once metadata** (createdAt, createdBy) → plain value.
 - **Small, rarely-edited data** (enum options) → JSON string is acceptable.
 
@@ -74,11 +74,11 @@ Wrap related `set` calls in `yDoc.transact(() => { ... })` so they apply as one 
 
 ### 8. Flatten Small Fixed-Shape Objects (MEDIUM)
 
-For 2–3 field objects that always change together (e.g. `{ type, id }`), encode as a single string (`"user:123"`). A nested Y.Map wastes CRDT metadata on concurrency you'll never use.
+For 2–3 field objects that always change together (e.g. `{ type, id }`), encode as a single string (`"user:123"`). A nested node wastes CRDT metadata on concurrency you'll never use.
 
-### 9. `Y.Text` for Collaboratively Edited Strings (HIGH)
+### 9. Text in a `Y.Node` for Collaboratively Edited Strings (HIGH)
 
-`Y.Text` uses a character-level CRDT that merges concurrent keystrokes. Use it for strings users type into. For strings swapped wholesale (dropdown selection), use a plain value.
+Text in a `Y.Node` uses a character-level CRDT that merges concurrent keystrokes. Use it for strings users type into. For strings swapped wholesale (dropdown selection), use a plain value.
 
 ### 10. Avoid Storing Defaults (MEDIUM)
 
@@ -106,17 +106,17 @@ Putting ephemeral state in the Y.Doc pollutes history, accumulates tombstones fo
 
 ### 13. Single-Writer Keys for Counters and Shared Tallies (CRITICAL)
 
-Y.Map is LWW-by-`clientID`, so read-modify-write loses writes under concurrency — `ymap.set("count", ymap.get("count") + 1)` silently drops one increment when two clients run it at once.
+Each node attribute is LWW-by-`clientID`, so read-modify-write loses writes under concurrency — `ymap.setAttr("count", ymap.getAttr("count") + 1)` silently drops one increment when two clients run it at once.
 
 Pattern: give each client its own key and aggregate on read.
 
 ```typescript
 // Bad: concurrent increments lose writes
-ymap.set("count", (ymap.get("count") ?? 0) + 1);
+ymap.setAttr("count", (ymap.getAttr("count") ?? 0) + 1);
 
 // Good: each client has its own key
-const counts = ymap.get("counts") as Y.Map<number>;
-counts.set(String(ydoc.clientID), (counts.get(String(ydoc.clientID)) ?? 0) + 1);
+const counts = ymap.getAttr("counts") as Y.Node;
+counts.setAttr(String(ydoc.clientID), (counts.getAttr(String(ydoc.clientID)) ?? 0) + 1);
 // Read: [...counts.values()].reduce((a, b) => a + b, 0)
 ```
 
@@ -128,19 +128,19 @@ Yjs does **not** clone values when you `set` or `get` them. Mutating a returned 
 
 ```typescript
 // Bad: mutates in place — no update fires, remote peers never see the change
-const meta = ymap.get("meta");
+const meta = ymap.getAttr("meta");
 meta.foo = "bar"; // silently diverges
 
 // Good: read, derive a new value, set it back
-const meta = { ...ymap.get("meta"), foo: "bar" };
-ymap.set("meta", meta);
+const meta = { ...ymap.getAttr("meta"), foo: "bar" };
+ymap.setAttr("meta", meta);
 ```
 
-Prefer primitives or nested `Y.Map` for mutable structures. Reserve JSON blobs for data that's always rewritten wholesale (see #5).
+Prefer primitives or nested node attributes for mutable structures. Reserve JSON blobs for data that's always rewritten wholesale (see #5).
 
 ### 15. Shared Types Can't Be Moved Once Inserted (HIGH)
 
-A `Y.Map`, `Y.Array`, or `Y.Text` is bound to its parent forever. "Moving" a shared type between containers is actually copy-and-delete, which:
+A `Y.Node` is bound to its parent forever. "Moving" a shared type between containers is actually copy-and-delete, which:
 
 - Creates a **new** shared-type instance at the destination.
 - Loses any concurrent edits happening on the original.
@@ -148,9 +148,9 @@ A `Y.Map`, `Y.Array`, or `Y.Text` is bound to its parent forever. "Moving" a sha
 
 Design nesting so you don't need to relocate shared types. If data logically moves between containers, store a reference (ID) rather than the shared type itself, and keep the actual shared type in a flat top-level map.
 
-### 16. Tombstones on Y.Map Keys Are Forever (MEDIUM)
+### 16. Tombstones on Attribute Keys Are Forever (MEDIUM)
 
-Every `ymap.set(key, ...)` creates a new internal item and tombstones the previous one. Tombstones are not garbage-collected across sets — they accumulate on high-churn keys.
+Every `ymap.setAttr(key, ...)` creates a new internal item and tombstones the previous one. Tombstones are not garbage-collected across sets — they accumulate on high-churn keys.
 
 Consequences:
 
@@ -166,7 +166,7 @@ When you need the permission-split pattern from #11, **subdocuments** are a firs
 ```typescript
 const rootDoc = new Y.Doc();
 const pageDoc = new Y.Doc(); // subdocument
-rootDoc.getMap("pages").set("page-1", pageDoc);
+rootDoc.get("pages").setAttr("page-1", pageDoc);
 pageDoc.load(); // lazy-load on demand
 ```
 
@@ -174,12 +174,12 @@ Subdocuments are cleaner than juggling two independent top-level docs when the l
 
 ### 18. Top-Level Shared Types Can't Be Deleted (MEDIUM)
 
-`ydoc.getMap("foo")` creates a root-level type that lives forever — you can `clear()` its contents, but the type itself can't be removed. This nudges a common pattern:
+`ydoc.get("foo")` creates a root-level type that lives forever — you can remove its contents, but the type itself can't be removed. This nudges a common pattern:
 
 ```typescript
 // Fewer root types → more control over deletion
-const data = ydoc.getMap("data");
-data.set("page-1", yPageMap);
+const data = ydoc.get("data");
+data.setAttr("page-1", yPageMap);
 data.delete("page-1"); // sub-entries CAN be deleted
 ```
 
@@ -188,20 +188,20 @@ Keep a single root `getMap("data")` (or a handful of well-known roots like `data
 ## Anti-Patterns to Avoid
 
 1. **JSON blobs in a single value** — destroys granular merging.
-2. **`Y.Array<Object>`** for concurrently edited collections — use `Y.Map<id, ...>`.
-3. **Assuming "last write wins" means "latest timestamp"** — Yjs uses higher `clientID` wins. Use single-writer keys (e.g. `ymap.set(ydoc.clientID, value)`) or an external timestamp-based LWW layer for counters/presence.
-4. **`Y.Array` for user-reorderable lists** — moves are delete+insert and lose concurrent edits. Use `Y.Map<id, ...>` with fractional-index ordering.
+2. **a sequence in a `Y.Node`** for concurrently edited collections — use node attributes.
+3. **Assuming "last write wins" means "latest timestamp"** — Yjs uses higher `clientID` wins. Use single-writer keys (e.g. `ymap.setAttr(ydoc.clientID, value)`) or an external timestamp-based LWW layer for counters/presence.
+4. **node children for user-reorderable lists** — moves are delete+insert and lose concurrent edits. Use node attributes with fractional-index ordering.
 5. **Integer `index` fields for ordering** — two users reordering simultaneously produce duplicate indices. Use fractional indexing.
 6. **Redundant keys** (storing `id` as a field when it's already the map key).
 7. **Per-field writes outside a transaction** — wastes sync messages, leaks half-updated state to observers.
-8. **Nested Y.Maps** for atomically-updated 2-field objects — flatten instead.
+8. **Nested nodes** for atomically-updated 2-field objects — flatten instead.
 9. **Deleting a field to revert to default** — just write the default value (both delete and set leave tombstones, and delete is extra churn).
 10. **One Y.Doc across permission boundaries** — you can't enforce authz inside a doc; any synced client reads and writes everything.
 11. **Ephemeral state in the Y.Doc** — cursors, selections, presence belong in Awareness.
-12. **Read-modify-write on shared counters** — Y.Map's LWW-by-`clientID` drops concurrent increments. Use single-writer keys.
-13. **Mutating objects returned from `ymap.get()`** — Yjs doesn't clone; mutations silently diverge.
+12. **Read-modify-write on shared counters** — an attribute’s LWW-by-`clientID` drops concurrent increments. Use single-writer keys.
+13. **Mutating objects returned from `ymap.getAttr()`** — Yjs doesn't clone; mutations silently diverge.
 14. **Trying to move a shared type between parents** — copy-and-delete loses concurrent edits and breaks references.
-15. **High-churn fields on Y.Map** — tombstones accumulate forever. Use Awareness or a rotatable Y.Doc.
+15. **High-churn fields on node attributes** — tombstones accumulate forever. Use Awareness or a rotatable Y.Doc.
 16. **Sprawling root-level types** — you can't delete them. Nest under a single root map.
 
 ## Guidelines
@@ -222,7 +222,7 @@ Keep a single root `getMap("data")` (or a handful of well-known roots like `data
 - Group by how fields change together
 - `Array<Object>` → `Map<id, Object>` with fractional indexing
 - Known string sets → numbers
-- `Y.Text` only for collaboratively typed strings
+- text in a `Y.Node` only for collaboratively typed strings
 - Awareness for ephemeral state (cursors, selections, presence)
 - Single-writer keys for counters and tallies
 
@@ -232,7 +232,7 @@ Keep a single root `getMap("data")` (or a handful of well-known roots like `data
 - Flatten small fixed-shape objects into encoded strings
 - Skip default values on initial write
 - Don't delete a field just because it returned to default
-- Tombstones on Y.Map keys are forever — avoid high-churn fields in the doc
+- Tombstones on attribute keys are forever — avoid high-churn fields in the doc
 
 References:
 

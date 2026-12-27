@@ -1,8 +1,5 @@
 export {
-  IdRange,
-  IdRanges,
   IdSet,
-  type MaybeIdRange,
   type ContentIds,
   createContentIds,
   mergeContentIds,
@@ -18,9 +15,6 @@ export {
   createContentAttribute,
   attrsToRecord,
   recordToAttrs,
-  AttrRange,
-  type MaybeAttrRange,
-  AttrRanges,
   IdMap,
   type ContentMap,
   createContentMap,

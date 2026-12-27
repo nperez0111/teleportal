@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { Awareness } from "y-protocols/awareness";
-import * as Y from "yjs";
+import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 
 import { DocMessage, type VersionedUpdate } from "teleportal";
 import {
@@ -41,8 +41,8 @@ describe("ydoc source", () => {
         },
       },
     });
-    doc.getText().insert(0, "a");
-    doc.getText().insert(1, "b");
+    doc.get().insert(0, "a");
+    doc.get().insert(1, "b");
     expect(started).toHaveLength(2);
     first.resolve();
     const received = [];
@@ -77,13 +77,13 @@ describe("ydoc source", () => {
             msg.payload.update.data as EncryptedUpdatePayload,
           );
           Y.applyUpdateV2(receiver, decoded.structureUpdate);
-          received.push(receiver.getText().toString());
+          received.push(receiver.get().toString());
         }
       }
     })();
     try {
-      doc.getText().insert(0, "a");
-      doc.getText().insert(1, "b");
+      doc.get().insert(0, "a");
+      doc.get().insert(1, "b");
       const drains = await Promise.allSettled([
         source.drainPendingUpdates(),
         source.drainPendingUpdates(),
@@ -106,7 +106,7 @@ describe("ydoc source", () => {
     const doc = new Y.Doc();
     const source = getYDocSource({ document: "test", ydoc: doc });
     const controller = new AbortController();
-    doc.getText().insert(0, "a");
+    doc.get().insert(0, "a");
     const drain = source.drainPendingUpdates(controller.signal);
     controller.abort(new Error("flush cancelled"));
     let received = 0;
@@ -128,7 +128,7 @@ describe("ydoc source", () => {
       const doc = new Y.Doc();
       const source = getYDocSource({ document: "test", ydoc: doc });
       const iterator = source.source[Symbol.asyncIterator]();
-      doc.getText().insert(0, "a");
+      doc.get().insert(0, "a");
       await iterator.next();
       const drain = source.drainPendingUpdates();
       await Promise.resolve();
@@ -149,8 +149,8 @@ describe("ydoc source", () => {
       document: "test",
     });
 
-    doc.getText("test").insert(0, "hello");
-    doc.getText("test").insert("hello".length - 1, " world");
+    doc.get("test").insert(0, "hello");
+    doc.get("test").insert("hello".length - 1, " world");
 
     let count = 0;
     for await (const batch of source.source) {
@@ -169,7 +169,7 @@ describe("ydoc source", () => {
         Y.applyUpdateV2(verify, decoded.structureUpdate);
 
         if (count++ === 0) {
-          expect(verify.getText("test").toString()).toBe("hello");
+          expect(verify.get("test").toString()).toBe("hello");
         } else {
           // Second update applies on top of first
           doc.destroy();
@@ -241,8 +241,8 @@ describe("ydoc source batching", () => {
       for await (const batch of source.source) count += batch.length;
     })();
     try {
-      doc.getText().insert(0, "a");
-      doc.getText().insert(1, "b");
+      doc.get().insert(0, "a");
+      doc.get().insert(1, "b");
       await source.drainPendingUpdates();
       expect(count).toBe(1);
     } finally {
@@ -268,9 +268,9 @@ describe("ydoc source batching", () => {
       }
     })();
 
-    doc.getText("t").insert(0, "a");
-    doc.getText("t").insert(1, "b");
-    doc.getText("t").insert(2, "c");
+    doc.get("t").insert(0, "a");
+    doc.get("t").insert(1, "b");
+    doc.get("t").insert(2, "c");
 
     // Wait for the batch to flush, then destroy to close the stream
     await new Promise((r) => setTimeout(r, 1));
@@ -288,7 +288,7 @@ describe("ydoc source batching", () => {
     expect(decoded.encryptedSidecars).toHaveLength(0);
     const verify = new Y.Doc();
     Y.applyUpdateV2(verify, decoded.structureUpdate);
-    expect(verify.getText("t").toString()).toBe("abc");
+    expect(verify.get("t").toString()).toBe("abc");
   });
 
   it("does not batch when updateBatchIntervalMs is 0", async () => {
@@ -308,8 +308,8 @@ describe("ydoc source batching", () => {
       }
     })();
 
-    doc.getText("t").insert(0, "a");
-    doc.getText("t").insert(1, "b");
+    doc.get("t").insert(0, "a");
+    doc.get("t").insert(1, "b");
 
     doc.destroy();
     await done;
@@ -336,7 +336,7 @@ describe("ydoc source batching", () => {
       }
     })();
 
-    doc.getText("t").insert(0, "hello");
+    doc.get("t").insert(0, "hello");
 
     // Destroy before the batch timer fires — should still flush
     doc.destroy();
@@ -347,7 +347,7 @@ describe("ydoc source batching", () => {
     const decoded = decodeContentEncryptedPayload(payload.update.data as any);
     const verify = new Y.Doc();
     Y.applyUpdateV2(verify, decoded.structureUpdate);
-    expect(verify.getText("t").toString()).toBe("hello");
+    expect(verify.get("t").toString()).toBe("hello");
   });
 
   it("emits separate messages for updates across different batch windows", async () => {
@@ -368,12 +368,12 @@ describe("ydoc source batching", () => {
     })();
 
     // First batch
-    doc.getText("t").insert(0, "a");
-    doc.getText("t").insert(1, "b");
+    doc.get("t").insert(0, "a");
+    doc.get("t").insert(1, "b");
     await new Promise((r) => setTimeout(r, 1));
 
     // Second batch
-    doc.getText("t").insert(2, "c");
+    doc.get("t").insert(2, "c");
     await new Promise((r) => setTimeout(r, 1));
 
     doc.destroy();
@@ -395,27 +395,27 @@ describe("ydoc sink", () => {
     // Create first update: insert "hello" into text "test"
     const srcDoc1 = new Y.Doc();
     srcDoc1.clientID = 200;
-    srcDoc1.getText("test").insert(0, "hello");
+    srcDoc1.get("test").insert(0, "hello");
     const update1 = Y.encodeStateAsUpdateV2(srcDoc1);
 
     await sink.write(
       new DocMessage("test", { type: "update", update: wrapUpdate(update1) }, { clientId: "200" }),
     );
 
-    expect(doc.getText("test").toString()).toBe("hello");
+    expect(doc.get("test").toString()).toBe("hello");
 
     // Create second update: insert " world" at position 4
     const srcDoc2 = new Y.Doc();
     srcDoc2.clientID = 200;
     Y.applyUpdateV2(srcDoc2, update1);
-    srcDoc2.getText("test").insert(4, " world");
+    srcDoc2.get("test").insert(4, " world");
     const update2 = Y.encodeStateAsUpdateV2(srcDoc2, Y.encodeStateVector(srcDoc1));
 
     await sink.write(
       new DocMessage("test", { type: "update", update: wrapUpdate(update2) }, { clientId: "200" }),
     );
 
-    expect(doc.getText("test").toString()).toBe("hell worldo");
+    expect(doc.get("test").toString()).toBe("hell worldo");
 
     await sink.write(new DocMessage("test", { type: "sync-done" }, { clientId: "200" }));
 
@@ -459,7 +459,7 @@ describe("ydoc transport", () => {
     // Create a programmatic update for "hello" in text "test"
     const srcDoc = new Y.Doc();
     srcDoc.clientID = 200;
-    srcDoc.getText("test").insert(0, "hello");
+    srcDoc.get("test").insert(0, "hello");
     const helloUpdate = Y.encodeStateAsUpdateV2(srcDoc);
 
     await transport.write(
@@ -475,7 +475,7 @@ describe("ydoc transport", () => {
       ),
     );
 
-    doc.getText("test").insert("hello".length, " world");
+    doc.get("test").insert("hello".length, " world");
     const { value: batch } = await iter.next();
     const value = batch[0];
     if (!value) {
@@ -495,9 +495,9 @@ describe("ydoc transport", () => {
     const verify = new Y.Doc();
     Y.applyUpdateV2(verify, helloUpdate); // apply base first
     Y.applyUpdateV2(verify, decoded.structureUpdate);
-    expect(verify.getText("test").toString()).toBe("hello world");
+    expect(verify.get("test").toString()).toBe("hello world");
 
-    expect(doc.getText("test").toString()).toBe("hello world");
+    expect(doc.get("test").toString()).toBe("hello world");
   });
 
   it("can be inspected with a passthrough", async () => {
@@ -507,7 +507,7 @@ describe("ydoc transport", () => {
     // Create a programmatic update for "hello" in text "test"
     const srcDoc = new Y.Doc();
     srcDoc.clientID = 200;
-    srcDoc.getText("test").insert(0, "hello");
+    srcDoc.get("test").insert(0, "hello");
     const helloUpdate = Y.encodeStateAsUpdateV2(srcDoc);
 
     let readCalled = false;
@@ -544,7 +544,7 @@ describe("ydoc transport", () => {
       ),
     );
 
-    doc.getText("test").insert("hello".length, " world");
+    doc.get("test").insert("hello".length, " world");
 
     const { value: batch } = await iter.next();
     const value = batch[0];

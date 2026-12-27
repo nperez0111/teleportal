@@ -1,24 +1,24 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { UpdateV1, UpdateV2, VersionedUpdate } from "teleportal/protocol";
 import { mergeVersionedUpdates, applyVersionedUpdate, isEmptyVersionedUpdate } from "./utils";
 
 function makeV1Update(key: string, value: string): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getMap("test").set(key, value);
+  doc.get("test").setAttr(key, value);
   return { version: 1, data: Y.encodeStateAsUpdate(doc) as UpdateV1 };
 }
 
 function makeV2Update(key: string, value: string): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getMap("test").set(key, value);
+  doc.get("test").setAttr(key, value);
   return { version: 2, data: Y.encodeStateAsUpdateV2(doc) as UpdateV2 };
 }
 
 function applyAndRead(merged: VersionedUpdate): Map<string, string> {
   const doc = new Y.Doc();
   applyVersionedUpdate(doc, merged);
-  return doc.getMap<string>("test").toJSON() as unknown as Map<string, string>;
+  return doc.get("test").getAttrs() as unknown as Map<string, string>;
 }
 
 describe("mergeVersionedUpdates", () => {

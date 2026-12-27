@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { generateEncryptionKey } from "teleportal/encryption-key";
 import {
   InMemoryPubSub,
@@ -150,9 +150,9 @@ describe("encrypted convergence (in-process session harness)", () => {
     ydoc: Y.Doc,
     fields: { text?: string[]; map?: string[]; array?: string[] },
   ) {
-    for (const f of fields.text ?? []) ydoc.getText(f);
-    for (const f of fields.map ?? []) ydoc.getMap(f);
-    for (const f of fields.array ?? []) ydoc.getArray(f);
+    for (const f of fields.text ?? []) ydoc.get(f);
+    for (const f of fields.map ?? []) ydoc.get(f);
+    for (const f of fields.array ?? []) ydoc.get(f);
     // Sort keys recursively: toJSON() key order reflects the order each peer
     // first instantiated its top-level types, which is irrelevant to convergence.
     return stableStringify(ydoc.toJSON());
@@ -220,10 +220,10 @@ describe("encrypted convergence (in-process session harness)", () => {
     await performSyncHandshake(c, session);
 
     // Concurrent edits across three different shared types.
-    a.ydoc.getText("body").insert(0, MARKER_A);
-    b.ydoc.getMap("settings").set("name", MARKER_B);
-    b.ydoc.getMap("settings").set("count", 42);
-    c.ydoc.getArray("items").push([MARKER_C, "x", "y"]);
+    a.ydoc.get("body").insert(0, MARKER_A);
+    b.ydoc.get("settings").setAttr("name", MARKER_B);
+    b.ydoc.get("settings").setAttr("count", 42);
+    c.ydoc.get("items").push([MARKER_C, "x", "y"]);
 
     clearInboxes(a, b, c);
     await sendUpdate(a, session);
@@ -247,10 +247,10 @@ describe("encrypted convergence (in-process session harness)", () => {
     expect(jsonB).toBe(jsonC);
 
     // And the converged content includes every contribution.
-    expect(a.ydoc.getText("body").toString()).toBe(MARKER_A);
-    expect(a.ydoc.getMap("settings").get("name")).toBe(MARKER_B);
-    expect(a.ydoc.getMap("settings").get("count")).toBe(42);
-    expect(a.ydoc.getArray("items").toArray()).toEqual([MARKER_C, "x", "y"]);
+    expect(a.ydoc.get("body").toString()).toBe(MARKER_A);
+    expect(a.ydoc.get("settings").getAttr("name")).toBe(MARKER_B);
+    expect(a.ydoc.get("settings").getAttr("count")).toBe(42);
+    expect(a.ydoc.get("items").toArray()).toEqual([MARKER_C, "x", "y"]);
 
     // Server never saw plaintext for any of the three markers.
     await assertServerHasNoPlaintext(MARKER_A);
@@ -272,18 +272,18 @@ describe("encrypted convergence (in-process session harness)", () => {
     await performSyncHandshake(b, session);
 
     // Two peers build up state across several shared types and multiple updates.
-    a.ydoc.getText("body").insert(0, "hello");
+    a.ydoc.get("body").insert(0, "hello");
     clearInboxes(a, b);
     await sendUpdate(a, session);
     await drainInbox(b);
 
-    b.ydoc.getText("body").insert(5, " world");
-    b.ydoc.getMap("meta").set("title", "Doc Title");
+    b.ydoc.get("body").insert(5, " world");
+    b.ydoc.get("meta").setAttr("title", "Doc Title");
     clearInboxes(a, b);
     await sendUpdate(b, session);
     await drainInbox(a);
 
-    a.ydoc.getArray("tags").push(["red", "green"]);
+    a.ydoc.get("tags").push(["red", "green"]);
     clearInboxes(a, b);
     await sendUpdate(a, session);
     await drainInbox(b);
@@ -297,9 +297,9 @@ describe("encrypted convergence (in-process session harness)", () => {
     await performSyncHandshake(late, session);
     await drainInbox(late);
 
-    expect(late.ydoc.getText("body").toString()).toBe("hello world");
-    expect(late.ydoc.getMap("meta").get("title")).toBe("Doc Title");
-    expect(late.ydoc.getArray("tags").toArray()).toEqual(["red", "green"]);
+    expect(late.ydoc.get("body").toString()).toBe("hello world");
+    expect(late.ydoc.get("meta").getAttr("title")).toBe("Doc Title");
+    expect(late.ydoc.get("tags").toArray()).toEqual(["red", "green"]);
     expect(canonicalState(late.ydoc, fields)).toBe(expectedJson);
 
     a.enc.destroy();
@@ -316,7 +316,7 @@ describe("encrypted convergence (in-process session harness)", () => {
     const { peer: a, session } = await createPeer("client-a");
     await performSyncHandshake(a, session);
 
-    a.ydoc.getText("body").insert(0, SECRET);
+    a.ydoc.get("body").insert(0, SECRET);
     clearInboxes(a);
     await sendUpdate(a, session);
 
@@ -324,7 +324,7 @@ describe("encrypted convergence (in-process session harness)", () => {
     const { peer: good } = await createPeer("client-good", { session });
     await performSyncHandshake(good, session);
     await drainInbox(good);
-    expect(good.ydoc.getText("body").toString()).toBe(SECRET);
+    expect(good.ydoc.get("body").toString()).toBe(SECRET);
 
     // Wrong-key client attempts to sync. Its sync-step-2 handling must fail to
     // decrypt rather than silently producing garbage, and its Y.Doc must not
@@ -339,7 +339,7 @@ describe("encrypted convergence (in-process session harness)", () => {
       wrongKeyRejected = true;
     }
     expect(wrongKeyRejected).toBe(true);
-    expect(bad.ydoc.getText("body").toString()).not.toBe(SECRET);
+    expect(bad.ydoc.get("body").toString()).not.toBe(SECRET);
     expect(JSON.stringify(bad.ydoc.toJSON())).not.toContain(SECRET);
 
     // Critically: the wrong-key path must not corrupt server state. A fresh
@@ -347,11 +347,11 @@ describe("encrypted convergence (in-process session harness)", () => {
     const { peer: verify } = await createPeer("client-verify", { session });
     await performSyncHandshake(verify, session);
     await drainInbox(verify);
-    expect(verify.ydoc.getText("body").toString()).toBe(SECRET);
+    expect(verify.ydoc.get("body").toString()).toBe(SECRET);
 
     // And the existing correct-key client is unaffected.
     await drainInbox(good);
-    expect(good.ydoc.getText("body").toString()).toBe(SECRET);
+    expect(good.ydoc.get("body").toString()).toBe(SECRET);
 
     a.enc.destroy();
     good.enc.destroy();
@@ -370,13 +370,13 @@ describe("encrypted convergence (in-process session harness)", () => {
 
     // B goes "offline": it makes several local edits but does NOT send them.
     // (We simulate offline by simply not calling sendUpdate until later.)
-    b.ydoc.getText("body").insert(0, "offline-1 ");
-    b.ydoc.getText("body").insert(b.ydoc.getText("body").length, "offline-2 ");
-    b.ydoc.getMap("state").set("dirty", true);
-    b.ydoc.getText("body").insert(b.ydoc.getText("body").length, "offline-3");
+    b.ydoc.get("body").insert(0, "offline-1 ");
+    b.ydoc.get("body").insert(b.ydoc.get("body").length, "offline-2 ");
+    b.ydoc.get("state").setAttr("dirty", true);
+    b.ydoc.get("body").insert(b.ydoc.get("body").length, "offline-3");
 
     // Meanwhile A edits and sends while B is offline.
-    a.ydoc.getText("title").insert(0, "online edit");
+    a.ydoc.get("title").insert(0, "online edit");
     clearInboxes(a, b);
     await sendUpdate(a, session);
     // B's inbox now has A's update queued but B has not applied it yet (offline).
@@ -394,9 +394,9 @@ describe("encrypted convergence (in-process session harness)", () => {
       await drainInbox(b);
     }
 
-    expect(a.ydoc.getText("body").toString()).toBe("offline-1 offline-2 offline-3");
-    expect(a.ydoc.getText("title").toString()).toBe("online edit");
-    expect(a.ydoc.getMap("state").get("dirty")).toBe(true);
+    expect(a.ydoc.get("body").toString()).toBe("offline-1 offline-2 offline-3");
+    expect(a.ydoc.get("title").toString()).toBe("online edit");
+    expect(a.ydoc.get("state").getAttr("dirty")).toBe(true);
     const fields = { text: ["body", "title"], map: ["state"] };
     expect(canonicalState(a.ydoc, fields)).toBe(canonicalState(b.ydoc, fields));
 
@@ -425,7 +425,7 @@ describe("encrypted convergence (in-process session harness)", () => {
       for (let i = 0; i < N; i++) {
         const writer = i % 2 === 0 ? a : b;
         const reader = i % 2 === 0 ? b : a;
-        writer.ydoc.getText("body").insert(writer.ydoc.getText("body").length, `${i},`);
+        writer.ydoc.get("body").insert(writer.ydoc.get("body").length, `${i},`);
         clearInboxes(a, b);
         await sendUpdate(writer, session);
         await drainInbox(reader);
@@ -441,8 +441,8 @@ describe("encrypted convergence (in-process session harness)", () => {
 
       const expected = Array.from({ length: N }, (_, i) => `${i},`).join("");
       const fields = { text: ["body"] };
-      expect(a.ydoc.getText("body").toString()).toBe(expected);
-      expect(b.ydoc.getText("body").toString()).toBe(expected);
+      expect(a.ydoc.get("body").toString()).toBe(expected);
+      expect(b.ydoc.get("body").toString()).toBe(expected);
       expect(canonicalState(a.ydoc, fields)).toBe(canonicalState(b.ydoc, fields));
 
       // A fresh client syncing from scratch must reconstruct the exact state,
@@ -451,7 +451,7 @@ describe("encrypted convergence (in-process session harness)", () => {
       await performSyncHandshake(fresh, session);
       await drainInbox(fresh);
 
-      expect(fresh.ydoc.getText("body").toString()).toBe(expected);
+      expect(fresh.ydoc.get("body").toString()).toBe(expected);
       expect(canonicalState(fresh.ydoc, fields)).toBe(canonicalState(a.ydoc, fields));
 
       a.enc.destroy();

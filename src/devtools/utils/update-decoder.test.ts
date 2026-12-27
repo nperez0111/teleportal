@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { VersionedUpdate } from "teleportal";
 import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { decodeUpdateOps, formatUpdateOp } from "./update-decoder";
 
 function v1(data: Uint8Array): VersionedUpdate {
@@ -15,7 +15,7 @@ function v2(data: Uint8Array): VersionedUpdate {
 describe("decodeUpdateOps", () => {
   it("shows plaintext edits inside the YDoc transport envelope", () => {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "hello");
+    doc.get("body").insert(0, "hello");
     const payload = encodeContentEncryptedPayload({
       structureUpdate: Y.encodeStateAsUpdateV2(doc),
       encryptedSidecars: [],
@@ -30,7 +30,7 @@ describe("decodeUpdateOps", () => {
     const doc = new Y.Doc();
     const clientId = doc.clientID;
     const update = Y.encodeStateAsUpdate(doc);
-    doc.getText("body").insert(0, "hello");
+    doc.get("body").insert(0, "hello");
     const textUpdate = Y.encodeStateAsUpdate(doc, Y.encodeStateVector(new Y.Doc()));
 
     const decoded = decodeUpdateOps(v1(textUpdate));
@@ -49,7 +49,7 @@ describe("decodeUpdateOps", () => {
 
   it("decodes map sets with the key name", () => {
     const doc = new Y.Doc();
-    doc.getMap("meta").set("title", "Draft");
+    doc.get("meta").setAttr("title", "Draft");
     const update = Y.encodeStateAsUpdate(doc);
 
     const decoded = decodeUpdateOps(v1(update));
@@ -62,7 +62,7 @@ describe("decodeUpdateOps", () => {
 
   it("decodes deletes as delete-set ranges", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("body");
+    const text = doc.get("body");
     text.insert(0, "hello world");
     const before = Y.encodeStateVector(doc);
     doc.transact(() => {
@@ -79,7 +79,7 @@ describe("decodeUpdateOps", () => {
 
   it("reports an origin for mid-sequence inserts instead of a parent", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("body");
+    const text = doc.get("body");
     text.insert(0, "ab");
     const before = Y.encodeStateVector(doc);
     text.insert(1, "X");
@@ -92,19 +92,19 @@ describe("decodeUpdateOps", () => {
 
   it("decodes shared type creation", () => {
     const doc = new Y.Doc();
-    const map = doc.getMap("root");
-    map.set("nested", new Y.Array());
+    const map = doc.get("root");
+    map.setAttr("nested", new Y.Node());
     const update = Y.encodeStateAsUpdate(doc);
 
     const decoded = decodeUpdateOps(v1(update));
     const op = decoded.ops.find((o) => o.contentType === "type")!;
-    expect(op.preview).toBe("YArray");
+    expect(op.preview).toBe("YNode");
     expect(op.key).toBe("nested");
   });
 
   it("decodes V2 updates", () => {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "v2!");
+    doc.get("body").insert(0, "v2!");
     const update = Y.encodeStateAsUpdateV2(doc);
 
     const decoded = decodeUpdateOps(v2(update));
@@ -116,8 +116,8 @@ describe("decodeUpdateOps", () => {
 describe("formatUpdateOp", () => {
   it("renders inserts, sets, and deletes as readable lines", () => {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, "hi");
-    doc.getMap("meta").set("title", "Draft");
+    doc.get("body").insert(0, "hi");
+    doc.get("meta").setAttr("title", "Draft");
     const update = Y.encodeStateAsUpdate(doc);
 
     const lines = decodeUpdateOps(v1(update)).ops.map(formatUpdateOp);

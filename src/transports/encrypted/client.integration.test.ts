@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { generateEncryptionKey } from "teleportal/encryption-key";
 import {
   decodeContentEncryptedPayload,
@@ -31,7 +31,7 @@ describe("encrypted client integration", () => {
     const ydoc = new Y.Doc();
     const client = new EncryptionClient({ document: "doc-1", ydoc, key });
 
-    ydoc.getText("body").insert(0, "hello world");
+    ydoc.get("body").insert(0, "hello world");
     const update = Y.encodeStateAsUpdate(ydoc);
 
     const encrypted = await client.encryptUpdate(update);
@@ -47,7 +47,7 @@ describe("encrypted client integration", () => {
     const ydoc = new Y.Doc();
     const client = new EncryptionClient({ document: "doc-1", ydoc, key });
 
-    ydoc.getText("body").insert(0, "hello");
+    ydoc.get("body").insert(0, "hello");
     const versionedUpdate = {
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -88,7 +88,7 @@ describe("encrypted client integration", () => {
     const ydoc = new Y.Doc();
     const client = new EncryptionClient({ document: "doc-1", ydoc, key });
 
-    ydoc.getText("body").insert(0, "local content");
+    ydoc.get("body").insert(0, "local content");
 
     // Simulate the server echoing back an empty state vector (new doc)
     const emptyStateVector = Y.encodeStateVector(new Y.Doc());
@@ -115,7 +115,7 @@ describe("encrypted client integration", () => {
     const ydocA = new Y.Doc();
     const clientA = new EncryptionClient({ document: "doc-1", ydoc: ydocA, key });
 
-    ydocA.getText("body").insert(0, "from server");
+    ydocA.get("body").insert(0, "from server");
     const updateMsg = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -141,7 +141,7 @@ describe("encrypted client integration", () => {
       data: doc.content.update,
     } as unknown as VersionedSyncStep2Update);
 
-    expect(ydocB.getText("body").toString()).toBe("from server");
+    expect(ydocB.get("body").toString()).toBe("from server");
   });
 
   // ── handleUpdate: apply peer update ───────────────────────────────────────
@@ -153,7 +153,7 @@ describe("encrypted client integration", () => {
     const ydocB = new Y.Doc();
     const clientB = new EncryptionClient({ document: "doc-1", ydoc: ydocB, key });
 
-    ydocA.getText("body").insert(0, "peer update");
+    ydocA.get("body").insert(0, "peer update");
     const msg = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -165,7 +165,7 @@ describe("encrypted client integration", () => {
 
     // Simulate server broadcast: B receives the raw encrypted update
     await clientB.handleUpdate(msg.payload.update as unknown as VersionedUpdate);
-    expect(ydocB.getText("body").toString()).toBe("peer update");
+    expect(ydocB.get("body").toString()).toBe("peer update");
   });
 
   // ── Multiple sequential updates ──────────────────────────────────────────
@@ -178,7 +178,7 @@ describe("encrypted client integration", () => {
     const clientB = new EncryptionClient({ document: "doc-1", ydoc: ydocB, key });
 
     // First edit
-    ydocA.getText("body").insert(0, "hello");
+    ydocA.get("body").insert(0, "hello");
     const msg1 = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -186,10 +186,10 @@ describe("encrypted client integration", () => {
 
     if (msg1.type !== "doc" || msg1.payload.type !== "update") throw new Error("bad msg");
     await clientB.handleUpdate(msg1.payload.update as unknown as VersionedUpdate);
-    expect(ydocB.getText("body").toString()).toBe("hello");
+    expect(ydocB.get("body").toString()).toBe("hello");
 
     // Second edit
-    ydocA.getText("body").insert(5, " world");
+    ydocA.get("body").insert(5, " world");
     const msg2 = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -197,7 +197,7 @@ describe("encrypted client integration", () => {
 
     if (msg2.type !== "doc" || msg2.payload.type !== "update") throw new Error("bad msg");
     await clientB.handleUpdate(msg2.payload.update as unknown as VersionedUpdate);
-    expect(ydocB.getText("body").toString()).toBe("hello world");
+    expect(ydocB.get("body").toString()).toBe("hello world");
   });
 
   // ── send-message event ────────────────────────────────────────────────────
@@ -212,7 +212,7 @@ describe("encrypted client integration", () => {
       sent.push(message);
     });
 
-    ydoc.getText("body").insert(0, "some text");
+    ydoc.get("body").insert(0, "some text");
     await client.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -231,7 +231,7 @@ describe("encrypted client integration", () => {
     const ydocA = new Y.Doc();
     const clientA = new EncryptionClient({ document: "doc-1", ydoc: ydocA, key });
 
-    ydocA.getText("body").insert(0, "stored content");
+    ydocA.get("body").insert(0, "stored content");
     const msg = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -258,7 +258,7 @@ describe("encrypted client integration", () => {
       data: doc.content.update,
     } as unknown as VersionedSyncStep2Update);
 
-    expect(ydocB.getText("body").toString()).toBe("stored content");
+    expect(ydocB.get("body").toString()).toBe("stored content");
   });
 
   // ── Constructor defaults ──────────────────────────────────────────────────
@@ -272,7 +272,7 @@ describe("encrypted client integration", () => {
     expect(client.document).toBe("doc-1");
 
     // Should be usable
-    client.ydoc.getText("body").insert(0, "test");
+    client.ydoc.get("body").insert(0, "test");
     const msg = await client.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(client.ydoc) as Update,
@@ -332,7 +332,7 @@ describe("encrypted client integration", () => {
     const clientB = new EncryptionClient({ document: "doc-1", ydoc: ydocB, key });
 
     // Client A writes "hello"
-    ydocA.getText("body").insert(0, "hello");
+    ydocA.get("body").insert(0, "hello");
     const msg1 = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -344,7 +344,7 @@ describe("encrypted client integration", () => {
     } as unknown as VersionedUpdate);
 
     // Client B writes "world" (independent update, different client ID)
-    ydocB.getText("body").insert(0, "world");
+    ydocB.get("body").insert(0, "world");
     const msg2 = await clientB.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocB) as Update,
@@ -392,7 +392,7 @@ describe("encrypted client integration", () => {
     } as unknown as VersionedSyncStep2Update);
 
     // Both contributions should be present (order depends on Y.js conflict resolution)
-    const text = ydocD.getText("body").toString();
+    const text = ydocD.get("body").toString();
     expect(text).toContain("hello");
     expect(text).toContain("world");
     expect(text.length).toBe(10); // "hello" + "world"
@@ -430,7 +430,7 @@ describe("encrypted client integration", () => {
     const ydocB = new Y.Doc();
     const clientB = new EncryptionClient({ document: "doc-1", ydoc: ydocB, key: keyB });
 
-    ydocA.getText("body").insert(0, "secret content");
+    ydocA.get("body").insert(0, "secret content");
     const msg = await clientA.onUpdate({
       version: 2,
       data: Y.encodeStateAsUpdateV2(ydocA) as Update,
@@ -446,7 +446,7 @@ describe("encrypted client integration", () => {
     ).rejects.toThrow();
 
     // The Y.Doc should remain empty — no garbage applied
-    expect(ydocB.getText("body").toString()).toBe("");
+    expect(ydocB.get("body").toString()).toBe("");
   });
 
   // ── Empty update handling ─────────────────────────────────────────────────
@@ -467,7 +467,7 @@ describe("encrypted client integration", () => {
       data: emptyPayload,
     } as unknown as VersionedUpdate);
 
-    expect(ydoc.getText("body").toString()).toBe("");
+    expect(ydoc.get("body").toString()).toBe("");
   });
 
   // ── Incremental sidecar compaction ───────────────────────────────────────
@@ -478,7 +478,7 @@ describe("encrypted client integration", () => {
    */
   async function makeEncryptedUpdate(key: CryptoKey, text: string): Promise<VersionedUpdate> {
     const doc = new Y.Doc();
-    doc.getText("body").insert(0, text);
+    doc.get("body").insert(0, text);
     const update = Y.encodeStateAsUpdateV2(doc);
     const { structureUpdate, encryptedSidecar } = await encryptUpdateContent(key, update, 2);
     const payload = encodeContentEncryptedPayload({
@@ -514,7 +514,7 @@ describe("encrypted client integration", () => {
 
       // The next onUpdate should carry the compaction
       const ydoc = client.ydoc;
-      ydoc.getText("notes").insert(0, "my own edit");
+      ydoc.get("notes").insert(0, "my own edit");
       const msg = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -546,7 +546,7 @@ describe("encrypted client integration", () => {
 
       // onUpdate should NOT carry compaction
       const ydoc = client.ydoc;
-      ydoc.getText("notes").insert(0, "my edit");
+      ydoc.get("notes").insert(0, "my edit");
       const msg = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -578,7 +578,7 @@ describe("encrypted client integration", () => {
 
       // Consume the first compaction via onUpdate
       const ydoc = client.ydoc;
-      ydoc.getText("notes").insert(0, "first send");
+      ydoc.get("notes").insert(0, "first send");
       const msg1 = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -599,7 +599,7 @@ describe("encrypted client integration", () => {
 
       await client.whenCompactionSettled();
 
-      ydoc.getText("notes").insert(0, "second send");
+      ydoc.get("notes").insert(0, "second send");
       const msg2 = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -627,7 +627,7 @@ describe("encrypted client integration", () => {
 
       // No handleUpdate — only the client's own edits via onUpdate
       for (let i = 0; i < THRESHOLD; i++) {
-        ydoc.getText("body").insert(0, `edit-${i} `);
+        ydoc.get("body").insert(0, `edit-${i} `);
         await client.onUpdate({
           version: 2,
           data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -638,7 +638,7 @@ describe("encrypted client integration", () => {
       // background. Await it deterministically before the next call picks it up.
       await client.whenCompactionSettled();
 
-      ydoc.getText("body").insert(0, "trigger ");
+      ydoc.get("body").insert(0, "trigger ");
       const msg = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,
@@ -659,7 +659,7 @@ describe("encrypted client integration", () => {
       const client = new EncryptionClient({ document: "doc-1", ydoc, key });
 
       // No handleUpdate calls — no accumulated sidecars
-      ydoc.getText("body").insert(0, "plain update");
+      ydoc.get("body").insert(0, "plain update");
       const msg = await client.onUpdate({
         version: 2,
         data: Y.encodeStateAsUpdateV2(ydoc) as Update,

@@ -1,5 +1,5 @@
 import { Bench, type FnHook, type TaskResultWithStatistics } from "tinybench";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { Server } from "../src/server/server";
 import { DirectConnection as Connection } from "../src/providers/connection";
 import { Provider } from "../src/providers/provider";
@@ -114,13 +114,13 @@ export function flush(): Promise<void> {
 
 export function createTestUpdate(content = "test"): Uint8Array {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return Y.encodeStateAsUpdateV2(doc);
 }
 
 export function createLargeDoc(charCount: number): Y.Doc {
   const doc = new Y.Doc();
-  const text = doc.getText("content");
+  const text = doc.get("content");
   const chunk = "x".repeat(Math.min(charCount, 1000));
   for (let i = 0; i < charCount; i += chunk.length) {
     text.insert(i, chunk.substring(0, Math.min(chunk.length, charCount - i)));

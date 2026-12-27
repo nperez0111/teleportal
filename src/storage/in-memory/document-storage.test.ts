@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { EncryptedBinary } from "teleportal/encryption-key";
 import type {
   StateVector,
@@ -98,7 +98,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should create a new document if it doesn't exist", async () => {
       const key = "test-doc-1";
       const doc = new Y.Doc();
-      const text = doc.getText("content");
+      const text = doc.get("content");
       text.insert(0, "Hello, World!");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
 
@@ -108,13 +108,13 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const retrieved = await storage.getDocument(key);
       expect(retrieved).not.toBeNull();
       const storedDoc = docFromUpdate(retrieved!.content.update);
-      expect(storedDoc.getText("content").toString()).toBe("Hello, World!");
+      expect(storedDoc.get("content").toString()).toBe("Hello, World!");
     });
 
     it("should apply updates to existing document", async () => {
       const key = "test-doc-2";
       const doc1 = new Y.Doc();
-      const text1 = doc1.getText("content");
+      const text1 = doc1.get("content");
       text1.insert(0, "Hello");
       const update1 = Y.encodeStateAsUpdateV2(doc1) as Update;
 
@@ -122,7 +122,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
 
       const doc2 = new Y.Doc();
       Y.applyUpdateV2(doc2, update1);
-      const text2 = doc2.getText("content");
+      const text2 = doc2.get("content");
       text2.insert(5, ", World!");
       const update2 = Y.encodeStateAsUpdateV2(doc2) as Update;
 
@@ -131,7 +131,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const retrieved = await storage.getDocument(key);
       expect(retrieved).not.toBeNull();
       const storedDoc = docFromUpdate(retrieved!.content.update);
-      expect(storedDoc.getText("content").toString()).toBe("Hello, World!");
+      expect(storedDoc.get("content").toString()).toBe("Hello, World!");
     });
 
     it("should update metadata updatedAt timestamp", async () => {
@@ -153,12 +153,12 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
 
       // Client A creates an update
       const docA = new Y.Doc();
-      docA.getText("content").insert(0, "Hello");
+      docA.get("content").insert(0, "Hello");
       const updateA = Y.encodeStateAsUpdateV2(docA) as Update;
 
       // Client B creates an independent update
       const docB = new Y.Doc();
-      docB.getText("content").insert(0, "World");
+      docB.get("content").insert(0, "World");
       const updateB = Y.encodeStateAsUpdateV2(docB) as Update;
 
       // Both updates are stored
@@ -169,7 +169,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const retrieved = await storage.getDocument(key);
       expect(retrieved).not.toBeNull();
       const mergedDoc = docFromUpdate(retrieved!.content.update);
-      const text = mergedDoc.getText("content").toString();
+      const text = mergedDoc.get("content").toString();
       // Both clients' text should be present in the merged result
       expect(text).toContain("Hello");
       expect(text).toContain("World");
@@ -178,7 +178,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("duplicate update is deduped", async () => {
       const key = "test-doc-dedup";
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "Hello");
+      doc.get("content").insert(0, "Hello");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
 
       // First write
@@ -210,7 +210,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should return document with correct structure", async () => {
       const key = "test-doc-4";
       const doc = new Y.Doc();
-      const text = doc.getText("content");
+      const text = doc.get("content");
       text.insert(0, "Test content");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
 
@@ -228,7 +228,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should return document that can be applied to a new Y.Doc", async () => {
       const key = "test-doc-5";
       const originalDoc = new Y.Doc();
-      const text = originalDoc.getText("content");
+      const text = originalDoc.get("content");
       text.insert(0, "Original content");
       const update = Y.encodeStateAsUpdateV2(originalDoc) as Update;
 
@@ -238,7 +238,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       expect(retrieved).not.toBeNull();
 
       const newDoc = docFromUpdate(retrieved!.content.update);
-      expect(newDoc.getText("content").toString()).toBe("Original content");
+      expect(newDoc.get("content").toString()).toBe("Original content");
     });
 
     it("should return null if document doesn't exist when getting", async () => {
@@ -254,14 +254,14 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
 
       // First update
       const doc1 = new Y.Doc();
-      doc1.getText("content").insert(0, "First");
+      doc1.get("content").insert(0, "First");
       const update1 = Y.encodeStateAsUpdateV2(doc1) as Update;
       await storage.handleUpdate(key, versionedUpdate(update1));
 
       // Second update building on the first
       const doc2 = new Y.Doc();
       Y.applyUpdateV2(doc2, update1);
-      doc2.getText("content").insert(5, " Second");
+      doc2.get("content").insert(5, " Second");
       const update2 = Y.encodeStateAsUpdateV2(doc2) as Update;
       await storage.handleUpdate(key, versionedUpdate(update2));
 
@@ -269,7 +269,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const retrieved = await storage.getDocument(key);
       expect(retrieved).not.toBeNull();
       const fullDoc = docFromUpdate(retrieved!.content.update);
-      expect(fullDoc.getText("content").toString()).toBe("First Second");
+      expect(fullDoc.get("content").toString()).toBe("First Second");
     });
   });
 
@@ -361,7 +361,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should return document with diff update", async () => {
       const key = "test-doc-13";
       const doc = new Y.Doc();
-      const text = doc.getText("content");
+      const text = doc.get("content");
       text.insert(0, "Full content");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
 
@@ -392,7 +392,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
 
       // First update
       const doc1 = new Y.Doc();
-      doc1.getText("content").insert(0, "Hello");
+      doc1.get("content").insert(0, "Hello");
       const update1 = Y.encodeStateAsUpdateV2(doc1) as Update;
       await storage.handleUpdate(key, versionedUpdate(update1));
 
@@ -402,7 +402,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       // Second update building on the first
       const doc2 = new Y.Doc();
       Y.applyUpdateV2(doc2, update1);
-      doc2.getText("content").insert(5, " World");
+      doc2.get("content").insert(5, " World");
       const update2 = Y.encodeStateAsUpdateV2(doc2) as Update;
       await storage.handleUpdate(key, versionedUpdate(update2));
 
@@ -414,7 +414,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const clientDoc = new Y.Doc();
       Y.applyUpdateV2(clientDoc, update1);
       Y.applyUpdateV2(clientDoc, getStructureUpdate(result.content.update));
-      expect(clientDoc.getText("content").toString()).toBe("Hello World");
+      expect(clientDoc.get("content").toString()).toBe("Hello World");
     });
   });
 
@@ -422,7 +422,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should apply sync step 2 update", async () => {
       const key = "test-doc-15";
       const doc = new Y.Doc();
-      const text = doc.getText("content");
+      const text = doc.get("content");
       text.insert(0, "Sync content");
       const v2 = Y.encodeStateAsUpdateV2(doc);
       const payload = encodeContentEncryptedPayload({
@@ -439,7 +439,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       const retrieved = await storage.getDocument(key);
       expect(retrieved).not.toBeNull();
       const newDoc = docFromUpdate(retrieved!.content.update);
-      expect(newDoc.getText("content").toString()).toBe("Sync content");
+      expect(newDoc.get("content").toString()).toBe("Sync content");
     });
   });
 
@@ -492,7 +492,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should store and retrieve attribution via handleUpdate", async () => {
       const key = "attr-doc-1";
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "Hello");
+      doc.get("content").insert(0, "Hello");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
       const attribution = makeAttribution(update, "user-1");
 
@@ -523,14 +523,14 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should merge multiple attributions on retrieve", async () => {
       const key = "attr-doc-3";
       const doc1 = new Y.Doc();
-      doc1.getText("content").insert(0, "Hello");
+      doc1.get("content").insert(0, "Hello");
       const update1 = Y.encodeStateAsUpdateV2(doc1) as Update;
 
       await storage.handleUpdate(key, versionedUpdate(update1), makeAttribution(update1, "user-1"));
 
       const doc2 = new Y.Doc();
       Y.applyUpdateV2(doc2, update1);
-      doc2.getText("content").insert(5, " World");
+      doc2.get("content").insert(5, " World");
       const update2 = Y.encodeStateAsUpdateV2(doc2) as Update;
 
       await storage.handleUpdate(key, versionedUpdate(update2), makeAttribution(update2, "user-2"));
@@ -544,7 +544,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
     it("should clean up attribution on deleteDocument", async () => {
       const key = "attr-doc-4";
       const doc = new Y.Doc();
-      doc.getText("content").insert(0, "Hello");
+      doc.get("content").insert(0, "Hello");
       const update = Y.encodeStateAsUpdateV2(doc) as Update;
 
       await storage.handleUpdate(key, versionedUpdate(update), makeAttribution(update, "user-1"));
@@ -571,7 +571,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       for (let i = 0; i < 5; i++) {
         const doc = new Y.Doc();
         doc.clientID = (i + 1) * 100;
-        doc.getText("content").insert(0, `part-${i}`);
+        doc.get("content").insert(0, `part-${i}`);
         const update = Y.encodeStateAsUpdateV2(doc) as Update;
         const attribution = makeAttribution(update, `user-${i}`);
         raw.push(attribution);
@@ -589,7 +589,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       for (let i = 0; i < 4; i++) {
         const doc = new Y.Doc();
         doc.clientID = (i + 1) * 100;
-        doc.getText("content").insert(0, `part-${i}`);
+        doc.get("content").insert(0, `part-${i}`);
         const update = Y.encodeStateAsUpdateV2(doc) as Update;
         await storage.handleUpdate(key, versionedUpdate(update), makeAttribution(update, `u-${i}`));
       }
@@ -611,7 +611,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
 
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getText("content").insert(0, "A");
+      docA.get("content").insert(0, "A");
       const updateA = Y.encodeStateAsUpdateV2(docA) as Update;
       await storage.handleUpdate(key, versionedUpdate(updateA), makeAttribution(updateA, "user-A"));
 
@@ -621,7 +621,7 @@ describe("MemoryDocumentStorage (unencrypted)", () => {
       // Append a second, independent client's attribution.
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getText("content").insert(0, "B");
+      docB.get("content").insert(0, "B");
       const updateB = Y.encodeStateAsUpdateV2(docB) as Update;
       const attrB = makeAttribution(updateB, "user-B");
       await storage.handleUpdate(key, versionedUpdate(updateB), attrB);
@@ -662,7 +662,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("stores a content-encrypted update and persists state", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("key", "value");
+    doc.get("root").setAttr("key", "value");
     const v2Update = Y.encodeStateAsUpdateV2(doc);
 
     const payload = makeContentEncryptedUpdate(v2Update);
@@ -678,7 +678,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("sync step 1 with empty client returns full diff and all sidecars", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("hello", "world");
+    doc.get("root").setAttr("hello", "world");
     const v2Update = Y.encodeStateAsUpdateV2(doc);
 
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(v2Update)));
@@ -719,7 +719,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("sync step 1 with up-to-date client returns empty diff", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("x", 42);
+    doc.get("root").setAttr("x", 42);
     const v2Update = Y.encodeStateAsUpdateV2(doc);
 
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(v2Update)));
@@ -737,7 +737,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     const diffDoc = new Y.Doc();
     Y.applyUpdateV2(diffDoc, decoded.structureUpdate);
     // A fully up-to-date client should get an empty diff
-    expect(diffDoc.getMap("root").size).toBe(0);
+    expect(diffDoc.get("root").attrSize).toBe(0);
   });
 
   // ── 5. Sync step 1 with partial client ─────────────────────────────────────
@@ -745,7 +745,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
   it("sync step 1 with partial client returns only missing ops", async () => {
     // Create doc with first update
     const doc1 = new Y.Doc();
-    doc1.getMap("root").set("a", 1);
+    doc1.get("root").setAttr("a", 1);
     const update1 = Y.encodeStateAsUpdateV2(doc1);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(update1)));
 
@@ -755,7 +755,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     // Create second update with more data
     const doc2 = new Y.Doc();
     Y.applyUpdateV2(doc2, update1);
-    doc2.getMap("root").set("b", 2);
+    doc2.get("root").setAttr("b", 2);
     const update2 = Y.encodeStateAsUpdateV2(doc2, Y.encodeStateVector(doc1));
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(update2)));
 
@@ -792,15 +792,15 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     const fullRestored = restoreContent(fullDecoded.structureUpdate, mergeSidecars(fullAllDecoded));
     const verifyDoc = new Y.Doc();
     Y.applyUpdateV2(verifyDoc, fullRestored);
-    expect(verifyDoc.getMap("root").get("a")).toBe(1);
-    expect(verifyDoc.getMap("root").get("b")).toBe(2);
+    expect(verifyDoc.get("root").getAttr("a")).toBe(1);
+    expect(verifyDoc.get("root").getAttr("b")).toBe(2);
   });
 
   // ── 6. Duplicate update is deduped ─────────────────────────────────────────
 
   it("duplicate update is CRDT-idempotent (state vector unchanged)", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("key", "value");
+    doc.get("root").setAttr("key", "value");
     const v2Update = Y.encodeStateAsUpdateV2(doc);
     const payload = makeContentEncryptedUpdate(v2Update);
 
@@ -826,12 +826,12 @@ describe("MemoryDocumentStorage (encrypted)", () => {
   it("multi-client updates merge correctly", async () => {
     // Client A creates an update
     const docA = new Y.Doc();
-    docA.getMap("root").set("fromA", "hello");
+    docA.get("root").setAttr("fromA", "hello");
     const updateA = Y.encodeStateAsUpdateV2(docA);
 
     // Client B creates an independent update
     const docB = new Y.Doc();
-    docB.getMap("root").set("fromB", "world");
+    docB.get("root").setAttr("fromB", "world");
     const updateB = Y.encodeStateAsUpdateV2(docB);
 
     // Both updates are stored
@@ -855,13 +855,13 @@ describe("MemoryDocumentStorage (encrypted)", () => {
   it("getDocument returns full state with merged structure and all sidecars", async () => {
     // Store two updates
     const doc1 = new Y.Doc();
-    doc1.getMap("root").set("a", 1);
+    doc1.get("root").setAttr("a", 1);
     const update1 = Y.encodeStateAsUpdateV2(doc1);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(update1)));
 
     const doc2 = new Y.Doc();
     Y.applyUpdateV2(doc2, update1);
-    doc2.getMap("root").set("b", 2);
+    doc2.get("root").setAttr("b", 2);
     const update2 = Y.encodeStateAsUpdateV2(doc2, Y.encodeStateVector(doc1));
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(update2)));
 
@@ -911,7 +911,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
     it("stores and retrieves attribution via handleUpdate", async () => {
       const doc = new Y.Doc();
-      doc.getMap("root").set("key", "value");
+      doc.get("root").setAttr("key", "value");
       const v2Update = Y.encodeStateAsUpdateV2(doc);
       const payload = makeContentEncryptedUpdate(v2Update);
       const attribution = makeAttribution("user-1");
@@ -931,7 +931,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
     it("does not store attribution when param is undefined", async () => {
       const doc = new Y.Doc();
-      doc.getMap("root").set("key", "value");
+      doc.get("root").setAttr("key", "value");
       const v2Update = Y.encodeStateAsUpdateV2(doc);
       const payload = makeContentEncryptedUpdate(v2Update);
 
@@ -944,7 +944,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     it("merges multiple attributions on retrieve", async () => {
       // First update with user-1 attribution
       const doc1 = new Y.Doc();
-      doc1.getMap("root").set("a", 1);
+      doc1.get("root").setAttr("a", 1);
       const update1 = Y.encodeStateAsUpdateV2(doc1);
       const payload1 = makeContentEncryptedUpdate(update1);
       await storage.handleUpdate(
@@ -956,7 +956,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Second update with user-2 attribution (different client ID for independent update)
       const doc2 = new Y.Doc();
       Y.applyUpdateV2(doc2, update1);
-      doc2.getMap("root").set("b", 2);
+      doc2.get("root").setAttr("b", 2);
       const update2 = Y.encodeStateAsUpdateV2(doc2, Y.encodeStateVector(doc1));
       const payload2 = makeContentEncryptedUpdate(update2);
       await storage.handleUpdate(
@@ -973,7 +973,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
     it("cleans up attribution on deleteDocument", async () => {
       const doc = new Y.Doc();
-      doc.getMap("root").set("key", "value");
+      doc.get("root").setAttr("key", "value");
       const v2Update = Y.encodeStateAsUpdateV2(doc);
       const payload = makeContentEncryptedUpdate(v2Update);
 
@@ -989,7 +989,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("delete document removes all data", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("key", "value");
+    doc.get("root").setAttr("key", "value");
     const v2Update = Y.encodeStateAsUpdateV2(doc);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(v2Update)));
 
@@ -1011,14 +1011,14 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     // Client A creates update
     const docA = new Y.Doc();
     docA.clientID = 100;
-    docA.getMap("root").set("fromA", "hello");
+    docA.get("root").setAttr("fromA", "hello");
     const updateA = Y.encodeStateAsUpdateV2(docA);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(updateA)));
 
     // Client B creates independent update
     const docB = new Y.Doc();
     docB.clientID = 200;
-    docB.getMap("root").set("fromB", "world");
+    docB.get("root").setAttr("fromB", "world");
     const updateB = Y.encodeStateAsUpdateV2(docB);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(updateB)));
 
@@ -1045,13 +1045,13 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     const clientDoc = new Y.Doc();
     Y.applyUpdateV2(clientDoc, updateA); // client already has A
     Y.applyUpdateV2(clientDoc, restored); // apply the diff
-    expect(clientDoc.getMap("root").get("fromB")).toBe("world");
+    expect(clientDoc.get("root").getAttr("fromB")).toBe("world");
   });
 
   it("sync step 1 returns all sidecars for empty client", async () => {
     const docA = new Y.Doc();
     docA.clientID = 100;
-    docA.getMap("root").set("a", 1);
+    docA.get("root").setAttr("a", 1);
     await storage.handleUpdate(
       "doc-1",
       envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docA))),
@@ -1059,7 +1059,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
     const docB = new Y.Doc();
     docB.clientID = 200;
-    docB.getMap("root").set("b", 2);
+    docB.get("root").setAttr("b", 2);
     await storage.handleUpdate(
       "doc-1",
       envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docB))),
@@ -1077,7 +1077,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("sync step 1 returns no sidecars for up-to-date client", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("x", 42);
+    doc.get("root").setAttr("x", 42);
     const v2Update = Y.encodeStateAsUpdateV2(doc);
     await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(v2Update)));
 
@@ -1095,7 +1095,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("handleSyncStep2 stores update", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("synced", true);
+    doc.get("root").setAttr("synced", true);
     const v2Update = Y.encodeStateAsUpdateV2(doc);
     const payload = makeContentEncryptedUpdate(v2Update);
 
@@ -1110,7 +1110,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
   it("handleSyncStep2 is CRDT-idempotent on duplicates", async () => {
     const doc = new Y.Doc();
-    doc.getMap("root").set("synced", true);
+    doc.get("root").setAttr("synced", true);
     const v2Update = Y.encodeStateAsUpdateV2(doc);
     const payload = makeContentEncryptedUpdate(v2Update);
 
@@ -1139,13 +1139,13 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Store two updates from different clients
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getMap("root").set("a", 1);
+      docA.get("root").setAttr("a", 1);
       const updateA = Y.encodeStateAsUpdateV2(docA);
       await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(updateA)));
 
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getMap("root").set("b", 2);
+      docB.get("root").setAttr("b", 2);
       const updateB = Y.encodeStateAsUpdateV2(docB);
       await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(updateB)));
 
@@ -1201,7 +1201,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     it("rejects compaction when state has changed (stale baseSV)", async () => {
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getMap("root").set("a", 1);
+      docA.get("root").setAttr("a", 1);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docA))),
@@ -1213,7 +1213,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Another update arrives while client is compacting
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getMap("root").set("b", 2);
+      docB.get("root").setAttr("b", 2);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docB))),
@@ -1294,7 +1294,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       for (let i = 1; i <= 3; i++) {
         const doc = new Y.Doc();
         doc.clientID = i * 100;
-        doc.getMap("root").set(`key-${i}`, i);
+        doc.get("root").setAttr(`key-${i}`, i);
         await storage.handleUpdate(
           "doc-1",
           envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(doc))),
@@ -1310,7 +1310,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Send a new update with compaction piggy-backed
       const docNew = new Y.Doc();
       docNew.clientID = 400;
-      docNew.getMap("root").set("new-key", 4);
+      docNew.get("root").setAttr("new-key", 4);
       const v2 = Y.encodeStateAsUpdateV2(docNew);
 
       await storage.handleUpdate("doc-1", envelopeUpdate(makeCompactionPayload(v2, compaction)));
@@ -1327,7 +1327,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Accumulate 2 sidecars
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getMap("root").set("a", 1);
+      docA.get("root").setAttr("a", 1);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docA))),
@@ -1335,7 +1335,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getMap("root").set("b", 2);
+      docB.get("root").setAttr("b", 2);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docB))),
@@ -1348,7 +1348,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Concurrent write arrives BEFORE compaction is applied
       const docC = new Y.Doc();
       docC.clientID = 300;
-      docC.getMap("root").set("c", 3);
+      docC.get("root").setAttr("c", 3);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docC))),
@@ -1360,7 +1360,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Now apply compaction — it should replace sidecars 0 and 1 but keep sidecar 2
       const docNew = new Y.Doc();
       docNew.clientID = 400;
-      docNew.getMap("root").set("d", 4);
+      docNew.get("root").setAttr("d", 4);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeCompactionPayload(Y.encodeStateAsUpdateV2(docNew), compaction)),
@@ -1378,7 +1378,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Accumulate 2 sidecars
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getMap("root").set("a", 1);
+      docA.get("root").setAttr("a", 1);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docA))),
@@ -1386,7 +1386,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getMap("root").set("b", 2);
+      docB.get("root").setAttr("b", 2);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docB))),
@@ -1418,7 +1418,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       // Client 1's compaction now has stale sourceHashes — should be skipped
       const docNew = new Y.Doc();
       docNew.clientID = 300;
-      docNew.getMap("root").set("c", 3);
+      docNew.get("root").setAttr("c", 3);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeCompactionPayload(Y.encodeStateAsUpdateV2(docNew), compaction)),
@@ -1443,7 +1443,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
       const doc = new Y.Doc();
       doc.clientID = 100;
-      doc.getMap("root").set("a", 1);
+      doc.get("root").setAttr("a", 1);
 
       await storage.handleUpdate(
         "doc-1",
@@ -1458,7 +1458,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
     it("stores hashes on sidecars during normal handleUpdate", async () => {
       const doc = new Y.Doc();
       doc.clientID = 100;
-      doc.getMap("root").set("key", "value");
+      doc.get("root").setAttr("key", "value");
       const v2 = Y.encodeStateAsUpdateV2(doc);
       const payload = makeContentEncryptedUpdate(v2);
 
@@ -1482,7 +1482,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       for (let i = 1; i <= 3; i++) {
         const doc = new Y.Doc();
         doc.clientID = i * 100;
-        doc.getMap("root").set(`key-${i}`, i);
+        doc.get("root").setAttr(`key-${i}`, i);
         const v2 = Y.encodeStateAsUpdateV2(doc);
         updates.push(v2);
         await storage.handleUpdate("doc-1", envelopeUpdate(makeContentEncryptedUpdate(v2)));
@@ -1518,7 +1518,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       for (let i = 1; i <= 3; i++) {
         const doc = new Y.Doc();
         doc.clientID = i * 100;
-        doc.getMap("root").set(`key-${i}`, i);
+        doc.get("root").setAttr(`key-${i}`, i);
         await storage.handleUpdate(
           "doc-1",
           envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(doc))),
@@ -1535,7 +1535,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       for (let i = 1; i <= 3; i++) {
         const doc = new Y.Doc();
         doc.clientID = i * 100;
-        doc.getMap("root").set(`key-${i}`, i);
+        doc.get("root").setAttr(`key-${i}`, i);
         updates.push(Y.encodeStateAsUpdateV2(doc));
       }
       const clientADoc = new Y.Doc();
@@ -1568,15 +1568,15 @@ describe("MemoryDocumentStorage (encrypted)", () => {
       const restored = restoreContent(payload.structureUpdate, sidecar);
       const verifyDoc = new Y.Doc();
       Y.applyUpdateV2(verifyDoc, restored);
-      expect(verifyDoc.getMap("root").get("key-1")).toBe(1);
-      expect(verifyDoc.getMap("root").get("key-2")).toBe(2);
-      expect(verifyDoc.getMap("root").get("key-3")).toBe(3);
+      expect(verifyDoc.get("root").getAttr("key-1")).toBe(1);
+      expect(verifyDoc.get("root").getAttr("key-2")).toBe(2);
+      expect(verifyDoc.get("root").getAttr("key-3")).toBe(3);
     });
 
     it("update without compaction appends sidecars normally", async () => {
       const docA = new Y.Doc();
       docA.clientID = 100;
-      docA.getMap("root").set("a", 1);
+      docA.get("root").setAttr("a", 1);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docA))),
@@ -1584,7 +1584,7 @@ describe("MemoryDocumentStorage (encrypted)", () => {
 
       const docB = new Y.Doc();
       docB.clientID = 200;
-      docB.getMap("root").set("b", 2);
+      docB.get("root").setAttr("b", 2);
       await storage.handleUpdate(
         "doc-1",
         envelopeUpdate(makeContentEncryptedUpdate(Y.encodeStateAsUpdateV2(docB))),
@@ -1638,7 +1638,7 @@ describe("MemoryDocumentStorage with custom backing options", () => {
     });
 
     const doc = new Y.Doc();
-    doc.getText("content").insert(0, "Hello");
+    doc.get("content").insert(0, "Hello");
     await storage.handleUpdate("doc-1", versionedUpdate(Y.encodeStateAsUpdateV2(doc) as Update));
     expect(backing.has("doc-1")).toBe(true);
 

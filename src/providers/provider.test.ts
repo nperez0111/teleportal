@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
-import { Awareness } from "y-protocols/awareness";
+import * as Y from "@y/y";
+import { Awareness } from "@y/protocols/awareness";
 import { AckMessage, DocMessage, PresenceMessage, RpcMessage } from "teleportal";
 import { createEncryptionKey } from "teleportal/encryption-key";
 import { encodeContentEncryptedPayload } from "teleportal/protocol/encryption";
@@ -200,7 +200,7 @@ describe("Provider", () => {
       // Load a subdocument on the parent doc so the subdocs listener spins up
       // a child Provider sharing the connection.
       const subdoc = new Y.Doc({ guid: "child-guid" });
-      provider.doc.getMap("root").set("child", subdoc);
+      provider.doc.get("root").setAttr("child", subdoc);
       subdoc.load();
       await flush();
 
@@ -512,7 +512,7 @@ describe("Provider", () => {
       await flush();
 
       // Make a local edit so there is content the server would be missing.
-      provider.doc.getText("t").insert(0, "hello");
+      provider.doc.get("t").insert(0, "hello");
       await flush();
 
       const syncStep1CountBefore = clientTransport.sentMessages.filter(
@@ -691,7 +691,7 @@ describe("Provider", () => {
 
       // Simplest approach: send a doc message from client, which the server will ack.
       const doc = new Y.Doc();
-      doc.getText("t").insert(0, "hello");
+      doc.get("t").insert(0, "hello");
       const update = Y.encodeStateAsUpdateV2(doc);
       const docMsg = new DocMessage(
         "test-doc",
@@ -1252,7 +1252,7 @@ describe("Provider", () => {
         encryptionKey: key,
       });
       try {
-        for (let i = 0; i < 10; i++) provider.doc.getText().insert(i, "x");
+        for (let i = 0; i < 10; i++) provider.doc.get().insert(i, "x");
         await provider.flush();
         expect(
           clientTransport.sentMessages.filter(
@@ -1310,7 +1310,7 @@ describe("Provider", () => {
 
       // Create a message that will be in-flight
       const doc = provider.doc;
-      doc.getText("test").insert(0, "hello");
+      doc.get("test").insert(0, "hello");
 
       // Give time for the message to be batched (but not sent yet)
       await new Promise((r) => setTimeout(r, 1));
@@ -1365,7 +1365,7 @@ describe("Provider", () => {
 
       // Send a message from server using content-encrypted format
       const testDoc = new Y.Doc();
-      testDoc.getText("test").insert(0, "content");
+      testDoc.get("test").insert(0, "content");
       const v2 = Y.encodeStateAsUpdateV2(testDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1389,7 +1389,7 @@ describe("Provider", () => {
       await provider.flush(1000);
 
       // After flush, the update should be applied to the doc
-      const text = provider.doc.getText("test").toString();
+      const text = provider.doc.get("test").toString();
       expect(text).toBe("content");
 
       provider.destroy({ destroyConnection: false });
@@ -1449,7 +1449,7 @@ describe("Provider", () => {
 
       // Send a message that will trigger slow processing (content-encrypted format)
       const testDoc = new Y.Doc();
-      testDoc.getText("test").insert(0, "content");
+      testDoc.get("test").insert(0, "content");
       const v2 = Y.encodeStateAsUpdateV2(testDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1529,7 +1529,7 @@ describe("Provider", () => {
 
       // Send a message that will trigger slow processing (content-encrypted format)
       const testDoc = new Y.Doc();
-      testDoc.getText("test").insert(0, "content");
+      testDoc.get("test").insert(0, "content");
       const v2 = Y.encodeStateAsUpdateV2(testDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1570,7 +1570,7 @@ describe("Provider", () => {
 
       // Send a doc update
       const doc = provider.doc;
-      doc.getText("test").insert(0, "hello");
+      doc.get("test").insert(0, "hello");
       await flush();
 
       // Send sync-done so flush can complete
@@ -1635,7 +1635,7 @@ describe("Provider", () => {
 
       // Send a message that will trigger slow processing (content-encrypted format)
       const testDoc = new Y.Doc();
-      testDoc.getText("test").insert(0, "content");
+      testDoc.get("test").insert(0, "content");
       const v2 = Y.encodeStateAsUpdateV2(testDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1733,7 +1733,7 @@ describe("Provider", () => {
       await flush();
 
       // Make an edit — the transport will produce an update message
-      provider.doc.getText("body").insert(0, "offline test");
+      provider.doc.get("body").insert(0, "offline test");
       await flush();
       await flush();
 
@@ -1757,7 +1757,7 @@ describe("Provider", () => {
 
       // Simulate server sending a sync-step-2 in content-encrypted format
       const serverDoc = new Y.Doc();
-      serverDoc.getText("body").insert(0, "from server");
+      serverDoc.get("body").insert(0, "from server");
       const v2 = Y.encodeStateAsUpdateV2(serverDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1801,7 +1801,7 @@ describe("Provider", () => {
 
       // Simulate receiving a sync-step-2 in content-encrypted format
       const sourceDoc = new Y.Doc();
-      sourceDoc.getText("body").insert(0, "persisted content");
+      sourceDoc.get("body").insert(0, "persisted content");
       const v2 = Y.encodeStateAsUpdateV2(sourceDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1841,7 +1841,7 @@ describe("Provider", () => {
       await p2.loaded;
       await flush();
 
-      expect(p2.doc.getText("body").toString()).toBe("persisted content");
+      expect(p2.doc.get("body").toString()).toBe("persisted content");
 
       p2.destroy({ destroyConnection: false });
       await c2.destroy();
@@ -1859,7 +1859,7 @@ describe("Provider", () => {
 
       // Persist something in content-encrypted format
       const sourceDoc = new Y.Doc();
-      sourceDoc.getText("body").insert(0, "to delete");
+      sourceDoc.get("body").insert(0, "to delete");
       const v2 = Y.encodeStateAsUpdateV2(sourceDoc);
       const payload = encodeContentEncryptedPayload({
         structureUpdate: v2,
@@ -1982,7 +1982,7 @@ describe("Provider", () => {
       await clientProvider.synced;
 
       // Insert text - this should be batched
-      const text = clientProvider.doc.getText("test");
+      const text = clientProvider.doc.get("test");
       text.insert(0, "Hello, world!");
 
       // Wait for microtasks to allow Y.js update event to fire and be processed

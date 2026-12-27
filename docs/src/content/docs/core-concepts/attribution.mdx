@@ -69,8 +69,8 @@ const provider = await Provider.create({
 // Activity timeline — who edited, and when?
 const activity = await provider.rpc.attribution.getActivity();
 
-// Who wrote characters 0..100 of a Y.Text?
-const text = provider.doc.getText("body");
+// Who wrote characters 0..100 of a Y.Node?
+const text = provider.doc.get("body");
 const segments = await provider.rpc.attribution.getForRange(text, 0, 100);
 // → [{ from: 0, to: 45, userId: "alice", timestamp: 1700000000,
 //       attributes: { insert: "alice", insertAt: 1700000000 } },
@@ -82,7 +82,7 @@ const author = await provider.rpc.attribution.resolveItem(clientID, clock);
 // → { userId: "alice", timestamp: 1700000000, attributes: { ... } }
 ```
 
-`getForRange` works with any Y.js sequence type — `Y.Text`, `Y.Array`, `Y.XmlText`, `Y.XmlFragment`, etc. For key-value types like `Y.Map`, use `resolveItem` with the CRDT ID of the item you're interested in.
+`getForRange` works with any Y.js sequence type — `Y.Node`, `Y.Node`, `Y.Node`, `Y.Node`, etc. For key-value types like `Y.Node`, use `resolveItem` with the CRDT ID of the item you're interested in.
 
 ## Custom Attributes
 
@@ -156,7 +156,7 @@ Adjacent entries from the same user within 1 second are grouped, but only when t
 Resolve who authored a range of content in a Y type:
 
 ```typescript
-const text = provider.doc.getText("body");
+const text = provider.doc.get("body");
 const segments = await provider.rpc.attribution.getForRange(text, 0, 100);
 // → [{ from: 0, to: 45, userId: "alice", timestamp: 1700000000,
 //       attributes: { insert: "alice", insertAt: 1700000000, source: "human" } },
@@ -175,7 +175,7 @@ const { attribution } = provider.rpc;
 
 // Raw ContentMap (fetched once, cached for subsequent calls)
 const map = await attribution.getMap();
-const filtered = await attribution.getMap({ userId: "alice" });
+const filtered = await attribution.get({ userId: "alice" });
 attribution.invalidateCache(); // force re-fetch on next use
 
 // Point lookup by CRDT ID
@@ -291,10 +291,11 @@ import {
 const merged = mergeContentMaps([mapA, mapB, mapC]);
 
 // Filter by attribute predicate
-const byAlice = filterContentMap(contentMap, (attrs) => {
-  const user = attrs.find((a) => a.name === "insert");
-  return user?.val === "alice";
-});
+const byAlice = filterContentMap(
+  contentMap,
+  (attrs) => attrs.some((a) => a.name === "insert" && a.val === "alice"),
+  (attrs) => attrs.some((a) => a.name === "delete" && a.val === "alice"),
+);
 
 // Intersect: keep only ranges present in both
 const scoped = intersectContentMap(fullMap, milestoneIds);

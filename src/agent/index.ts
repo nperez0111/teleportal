@@ -57,7 +57,7 @@ export interface CreateAgentOptions<R extends RpcExtensionMap = {}> {
  *   encryptionKey: false,
  * });
  * await agent.synced;
- * agent.doc.getText("content").insert(0, "hello from the server");
+ * agent.doc.get("content").insert(0, "hello from the server");
  * await agent.flush();
  * agent.destroy();
  * ```

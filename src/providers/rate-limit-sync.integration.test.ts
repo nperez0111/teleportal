@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { Message, ServerContext, Transport } from "teleportal";
 import { createEncryptionKey } from "teleportal/encryption-key";
 import { createChannel } from "../lib/iter";
@@ -142,15 +142,15 @@ describe("rate-limited sync during sustained typing (integration)", () => {
     await Promise.all([providerA.synced, providerB.synced]);
 
     // Mash the keyboard: 60 chars at ~1ms apart, spanning several batch flushes.
-    const textA = docA.getText("t");
+    const textA = docA.get("t");
     for (let i = 0; i < 60; i++) {
       textA.insert(textA.length, "x");
       await tick();
     }
-    const lengthSeenByBWhileTyping = docB.getText("t").length;
+    const lengthSeenByBWhileTyping = docB.get("t").length;
 
     // Everything converges shortly after the burst...
-    await waitFor(() => docB.getText("t").length === 60);
+    await waitFor(() => docB.get("t").length === 60);
     // ...and crucially B was receiving content DURING the burst, not only
     // after the typist stopped.
     expect(lengthSeenByBWhileTyping).toBeGreaterThan(0);

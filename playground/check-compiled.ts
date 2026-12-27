@@ -54,7 +54,7 @@ async function checkSync(transport: ConnectionTransport) {
   const writer = await connect("writer");
   try {
     await writer.synced;
-    writer.doc.getText("body").insert(0, "Hello, 世界 🌍");
+    writer.doc.get("body").insert(0, "Hello, 世界 🌍");
     await writer.flush();
   } finally {
     await writer.destroy();
@@ -62,7 +62,7 @@ async function checkSync(transport: ConnectionTransport) {
   const reader = await connect("reader");
   try {
     await reader.synced;
-    assert.equal(reader.doc.getText("body").toString(), "Hello, 世界 🌍");
+    assert.equal(reader.doc.get("body").toString(), "Hello, 世界 🌍");
   } finally {
     await reader.destroy();
   }

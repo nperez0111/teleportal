@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 import { Server } from "./server";
 import { checkPermissionWithTokenManager } from "./check-permission";
@@ -20,7 +20,7 @@ import type { Document, DocumentMetadata, DocumentStorage } from "teleportal/sto
 
 function createTestUpdate(content = "test"): VersionedUpdate {
   const doc = new Y.Doc();
-  doc.getText("content").insert(0, content);
+  doc.get("content").insert(0, content);
   return { version: 2, data: Y.encodeStateAsUpdateV2(doc) as Update } as VersionedUpdate;
 }
 

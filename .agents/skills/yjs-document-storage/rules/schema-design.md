@@ -18,11 +18,11 @@ Adding a new entity is just a new key — no migration needed.
 
 ```typescript
 // Bad: entire collection as one JSON blob — adding a field means rewriting everything
-yMap.set("schema", JSON.stringify(fullSchemaObject));
+yMap.setAttr("schema", JSON.stringify(fullSchemaObject));
 
 // Good: each property is its own entry — adding a new property is just a new key
-const ySchema = doc.getMap("schema");
-ySchema.set(propertyId, yPropertyMap); // each property independently editable
+const ySchema = doc.get("schema");
+ySchema.setAttr(propertyId, yPropertyMap); // each property independently editable
 ```
 
 ### Reserve Top-Level Keys for Major Concepts
@@ -53,10 +53,10 @@ Remove fields that can be inferred from structure:
 
 ```typescript
 // Bad: redundant data
-yDocuments.set(doc.id, { id: doc.id, collectionId: collection.id, ... });
+yDocuments.setAttr(doc.id, { id: doc.id, collectionId: collection.id, ... });
 
 // Good: derive id from key, collectionId from parent
-yDocuments.set(doc.id, { /* id and collectionId omitted */ ... });
+yDocuments.setAttr(doc.id, { /* id and collectionId omitted */ ... });
 // Read: hydrateDocument(docId, collectionId, yMap)
 ```
 
@@ -69,11 +69,11 @@ A common pattern: one **index Y.Doc** holding only ID references and lightweight
 ```typescript
 // Index doc — all workspace members sync this
 const indexDoc = new Y.Doc();
-const yPages = indexDoc.getMap("pages"); // { pageId → { title, icon, ... } }
+const yPages = indexDoc.get("pages"); // { pageId → { title, icon, ... } }
 
 // Per-page doc — only users with page access sync this
 const pageDoc = new Y.Doc();
-const yContent = pageDoc.getMap("content"); // full page content
+const yContent = pageDoc.get("content"); // full page content
 ```
 
 **When to split:**
@@ -94,7 +94,7 @@ When the split lifecycle is **parent-known** (i.e. the parent doc can reference 
 ```typescript
 const rootDoc = new Y.Doc();
 const pageDoc = new Y.Doc(); // subdocument
-rootDoc.getMap("pages").set("page-1", pageDoc);
+rootDoc.get("pages").setAttr("page-1", pageDoc);
 
 // Subdocuments are NOT auto-loaded by default — call .load() when needed
 pageDoc.load();
@@ -110,11 +110,11 @@ Subdocuments don't solve permissions by themselves — you still need a provider
 
 ### Shared Types Can't Be Moved Once Inserted
 
-A `Y.Map`, `Y.Array`, or `Y.Text` is bound to its parent forever. You cannot relocate a shared type from one container to another.
+A `Y.Node` is bound to its parent forever. You cannot relocate a shared type from one container to another.
 
 ```typescript
 // This throws — can't move a shared type
-yarray.insert(0, [ymap.get("my other array") as Y.Array]);
+yarray.insert(0, [ymap.getAttr("my other array") as Y.Node]);
 ```
 
 "Moving" is physically a copy-and-delete, with two real consequences:
@@ -126,44 +126,44 @@ yarray.insert(0, [ymap.get("my other array") as Y.Array]);
 
 ```typescript
 // Good: flat storage, containers hold IDs not shared types
-const yPages = ydoc.getMap("pages"); // pageId → Y.Map(page content)
-const yFolders = ydoc.getMap("folders"); // folderId → Y.Map({ pageIds: Y.Array<string> })
+const yPages = ydoc.get("pages"); // pageId → node with page content
+const yFolders = ydoc.get("folders"); // folderId → node with a sequence of page IDs
 
-// "Moving" a page between folders is just updating ID lists — the page Y.Map never moves
+// "Moving" a page between folders is just updating ID lists — the page node never moves
 ```
 
 ### Top-Level Shared Types Can't Be Deleted
 
-`ydoc.getMap("foo")` creates a root-level type. You can `.clear()` its contents, but the type itself lives for the life of the Y.Doc. A doc with many root-level keys accumulates them permanently.
+`ydoc.get("foo")` creates a root-level type. You can remove its contents, but the type itself lives for the life of the Y.Doc. A doc with many root-level keys accumulates them permanently.
 
 **Pattern:** keep a single (or small, fixed set of) root-level map(s) and nest everything else beneath them. Sub-entries in a nested map **can** be deleted.
 
 ```typescript
 // Bad: every entity is a root-level type — none can ever be deleted
-ydoc.getMap("page-1");
-ydoc.getMap("page-2");
-ydoc.getMap("page-3");
+ydoc.get("page-1");
+ydoc.get("page-2");
+ydoc.get("page-3");
 
 // Good: one root, deletable children
-const data = ydoc.getMap("data");
-data.set("page-1", yPage1);
+const data = ydoc.get("data");
+data.setAttr("page-1", yPage1);
 data.delete("page-1"); // ✓ works
 ```
 
 ### Don't Mutate JSON Retrieved From a Shared Type
 
-Yjs does **not** clone values passed to `set` or returned from `get`. The same JS object lives in both your local variable and the internal Y.Map state. Mutating it:
+Yjs does **not** clone values passed to `setAttr` or returned from `getAttr`. The same JS object lives in both your local variable and the internal node state. Mutating it:
 
 - Does **not** fire an observer or produce a sync update.
 - Produces silent divergence — your local copy changes, remote peers never see it.
 
 ```typescript
 // Bad: mutates in place — Yjs doesn't notice, remote peers never see the change
-const meta = ymap.get("meta");
+const meta = ymap.getAttr("meta");
 meta.foo = "bar";
 
 // Good: derive a new value and set it back
-ymap.set("meta", { ...ymap.get("meta"), foo: "bar" });
+ymap.setAttr("meta", { ...ymap.getAttr("meta"), foo: "bar" });
 ```
 
-For values that need per-field granular updates, don't store them as JSON at all — use a nested `Y.Map`.
+For values that need per-field granular updates, don't store them as JSON at all — use a nested node attributes.

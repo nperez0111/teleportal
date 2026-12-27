@@ -1,13 +1,10 @@
 import type { Provider } from "teleportal/providers";
 import type { Message, RawReceivedMessage } from "teleportal";
 import type { DocumentState } from "../types";
-import { AbstractType } from "yjs";
 
 export function documentFields(state: DocumentState) {
   const doc = state.provider?.document === state.id ? state.provider.doc : undefined;
-  // Remote updates can register bare AbstractType placeholders before the
-  // application declares its shared types. Concrete types may legitimately be empty.
-  return doc ? [...doc.share].filter(([, type]) => type.constructor !== AbstractType) : [];
+  return doc ? [...doc.share] : [];
 }
 
 export class DocumentTracker {
@@ -23,7 +20,7 @@ export class DocumentTracker {
       update: Uint8Array,
       _origin: unknown,
       _doc: unknown,
-      transaction: import("yjs").Transaction,
+      transaction: import("@y/y").Transaction,
     ) => {
       const roots: string[] = [];
       for (const [key, value] of doc.share)

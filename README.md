@@ -202,7 +202,7 @@ const provider = await Provider.create({
 await provider.synced;
 
 // provider.doc is a standard Y.Doc — use it as you would anywhere.
-const text = provider.doc.getText("test");
+const text = provider.doc.get("test");
 text.insert(0, "Hello, world!");
 
 await provider.flush();
@@ -286,6 +286,12 @@ bun run build     # Build ESM and TypeScript declarations in dist/
 ```
 
 `bun run test` runs the formatting check, linter, type checker, and tests together.
+
+`bun run preview:demo` builds the playground without source maps and serves it
+at `http://127.0.0.1:1235` with fresh in-memory storage and temporary secrets.
+The preview allows encrypted pages to mint and request keys. Anyone who can
+reach it can request demo access, so use disposable data only. Restarting clears
+server state, including the keys for previously encrypted pages.
 
 ### Standalone playground
 

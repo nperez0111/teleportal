@@ -1,6 +1,6 @@
 import { DocumentPanel, PanelNotice } from "./documentPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { Milestone } from "teleportal";
 import type { ActivityEntry, ContentMap } from "teleportal/attribution";
 import { resolveRangeAttribution } from "teleportal/protocols/attribution";
@@ -27,24 +27,25 @@ interface Contribution {
 
 /** Accumulate, per author, how many characters of `node`'s text they wrote. */
 function walkText(
-  node: Y.XmlText | Y.XmlElement | Y.XmlFragment,
+  node: Y.Node,
   map: ContentMap | null,
   byUser: Map<string, number>,
   totals: { total: number },
 ) {
-  if (node instanceof Y.XmlText) {
-    const len = node.length;
-    if (len === 0) return;
-    totals.total += len;
-    if (!map) return;
-    for (const seg of resolveRangeAttribution(node, 0, len, map)) {
-      const userId = seg.userId ?? "unknown";
-      byUser.set(userId, (byUser.get(userId) ?? 0) + (seg.to - seg.from));
-    }
-    return;
-  }
-  for (const child of node.toArray()) {
-    walkText(child as Y.XmlText | Y.XmlElement, map, byUser, totals);
+  let offset = 0;
+  for (const op of node.toDelta().children) {
+    if (!("insert" in op)) continue;
+    if (typeof op.insert === "string") {
+      totals.total += op.insert.length;
+      if (map)
+        for (const seg of resolveRangeAttribution(node, offset, op.insert.length, map)) {
+          const userId = seg.userId ?? "unknown";
+          byUser.set(userId, (byUser.get(userId) ?? 0) + seg.to - seg.from);
+        }
+    } else
+      for (const child of op.insert)
+        if (child instanceof Y.Node) walkText(child, map, byUser, totals);
+    offset += op.insert.length;
   }
 }
 
@@ -122,7 +123,7 @@ export function AttributionPanel({
 
       const byUser = new Map<string, number>();
       const totals = { total: 0 };
-      walkText(provider.doc.getXmlFragment("document"), map ?? null, byUser, totals);
+      walkText(provider.doc.get("document"), map ?? null, byUser, totals);
       const covered = [...byUser.values()].reduce((sum, chars) => sum + chars, 0);
       if (covered < totals.total)
         byUser.set("unknown", (byUser.get("unknown") ?? 0) + totals.total - covered);

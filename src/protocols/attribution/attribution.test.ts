@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import type { UpdateV2 } from "teleportal";
 import type { RpcServerContext } from "teleportal/protocol";
 import type { EncodedContentMap } from "teleportal/storage";
@@ -33,14 +33,14 @@ function milestoneScenario() {
   const doc1 = new Y.Doc();
   let u1!: Uint8Array;
   doc1.on("updateV2", (u) => (u1 = u));
-  doc1.getText("t").insert(0, "Hello ");
+  doc1.get("t").insert(0, "Hello ");
   const s1 = Y.encodeStateAsUpdateV2(doc1);
 
   const doc2 = new Y.Doc();
   Y.applyUpdateV2(doc2, Y.encodeStateAsUpdateV2(doc1));
   let u2!: Uint8Array;
   doc2.on("updateV2", (u) => (u2 = u));
-  doc2.getText("t").insert(6, "World");
+  doc2.get("t").insert(6, "World");
   const s2 = Y.encodeStateAsUpdateV2(doc2);
 
   const full = mergeContentMaps([
@@ -103,27 +103,27 @@ function mockContext(
 }
 
 /**
- * Two users edit a shared Y.Text: user-1 writes "Hello ", user-2 appends
+ * Two users edit a shared Y.Node: user-1 writes "Hello ", user-2 appends
  * "World". Returns the merged ContentMap plus the doc holding both edits.
  */
 function twoUserDoc() {
   const doc1 = new Y.Doc();
   let u1!: Uint8Array;
   doc1.on("updateV2", (u) => (u1 = u));
-  doc1.getText("t").insert(0, "Hello ");
+  doc1.get("t").insert(0, "Hello ");
 
   const doc2 = new Y.Doc();
   Y.applyUpdateV2(doc2, Y.encodeStateAsUpdateV2(doc1));
   let u2!: Uint8Array;
   doc2.on("updateV2", (u) => (u2 = u));
-  doc2.getText("t").insert(6, "World");
+  doc2.get("t").insert(6, "World");
 
   const map = mergeContentMaps([
     decodeContentMap(attribute(u1, "user-1", 1000)),
     decodeContentMap(attribute(u2, "user-2", 2000)),
   ]);
 
-  return { doc: doc2, text: doc2.getText("t"), map };
+  return { doc: doc2, text: doc2.get("t"), map };
 }
 
 describe("getAttributionRpcHandlers", () => {
@@ -324,7 +324,7 @@ describe("resolveRangeAttribution", () => {
     const doc = new Y.Doc();
     let u!: Uint8Array;
     doc.on("updateV2", (update: Uint8Array) => (u = update));
-    doc.getText("t").insert(0, "Hello");
+    doc.get("t").insert(0, "Hello");
 
     const map = decodeContentMap(
       encodeContentMap(
@@ -339,7 +339,7 @@ describe("resolveRangeAttribution", () => {
       ),
     );
 
-    const segments = resolveRangeAttribution(doc.getText("t"), 0, 5, map);
+    const segments = resolveRangeAttribution(doc.get("t"), 0, 5, map);
     expect(segments.length).toBe(1);
     expect(segments[0].attributes).toEqual({
       insert: "user-1",
@@ -352,18 +352,18 @@ describe("resolveRangeAttribution", () => {
     const doc = new Y.Doc();
     const updates: Uint8Array[] = [];
     doc.on("updateV2", (u: Uint8Array) => updates.push(u));
-    doc.getText("t").insert(0, "AB");
+    doc.get("t").insert(0, "AB");
 
     const doc2 = new Y.Doc();
     const updates2: Uint8Array[] = [];
     doc2.on("updateV2", (u: Uint8Array) => updates2.push(u));
-    doc2.getText("t").insert(0, "A");
+    doc2.get("t").insert(0, "A");
 
     const doc3 = new Y.Doc();
     Y.applyUpdateV2(doc3, Y.encodeStateAsUpdateV2(doc2));
     const updates3: Uint8Array[] = [];
     doc3.on("updateV2", (u: Uint8Array) => updates3.push(u));
-    doc3.getText("t").insert(1, "B");
+    doc3.get("t").insert(1, "B");
 
     const splitMap = mergeContentMaps([
       decodeContentMap(
@@ -392,7 +392,7 @@ describe("resolveRangeAttribution", () => {
       ),
     ]);
 
-    const segments = resolveRangeAttribution(doc3.getText("t"), 0, 2, splitMap);
+    const segments = resolveRangeAttribution(doc3.get("t"), 0, 2, splitMap);
     expect(segments.length).toBe(2);
     expect(segments[0].attributes["source"]).toBe("ai");
     expect(segments[1].attributes["source"]).toBe("human");
@@ -400,7 +400,7 @@ describe("resolveRangeAttribution", () => {
 
   it("collectRangeIds skips deleted content", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "abcdef");
     text.delete(1, 2); // remove "bc" -> visible "adef"
 
@@ -442,7 +442,7 @@ describe("milestone-scoped attribution", () => {
 
     // As of milestone 1 the text is just "Hello " — all user-1.
     const m1Doc = docFromSnapshot(s1);
-    expect(resolveRangeAttribution(m1Doc.getText("t"), 0, 6, full)).toEqual([
+    expect(resolveRangeAttribution(m1Doc.get("t"), 0, 6, full)).toEqual([
       {
         from: 0,
         to: 6,
@@ -454,7 +454,7 @@ describe("milestone-scoped attribution", () => {
 
     // As of milestone 2, "World" is user-2.
     const m2Doc = docFromSnapshot(s2);
-    expect(resolveRangeAttribution(m2Doc.getText("t"), 6, 5, full)).toEqual([
+    expect(resolveRangeAttribution(m2Doc.get("t"), 6, 5, full)).toEqual([
       {
         from: 6,
         to: 11,
@@ -504,7 +504,7 @@ describe("incremental ContentMap sync", () => {
     expect(firstClientRanges).toBeUndefined();
 
     let hasOtherClient = false;
-    diffMap.inserts.forEach((client) => {
+    diffMap.inserts.forEach((_, client) => {
       if (client !== map.inserts.clients.keys().next().value!) {
         hasOtherClient = true;
       }
@@ -529,22 +529,22 @@ describe("resolveDeletedRangeAttribution", () => {
   it("resolves deleted content attribution", () => {
     const doc = new Y.Doc();
     let u1!: Uint8Array;
-    doc.on("updateV2", (u) => (u1 = u));
-    doc.getText("t").insert(0, "Hello World");
+    doc.once("updateV2", (u) => (u1 = u));
+    doc.get("t").insert(0, "Hello World");
 
     let u2!: Uint8Array;
     doc.on("updateV2", (u) => (u2 = u));
-    doc.getText("t").delete(5, 6);
+    doc.get("t").delete(5, 6);
 
     const map = mergeContentMaps([
       decodeContentMap(attribute(u1, "user-1", 1000)),
       decodeContentMap(attribute(u2, "user-2", 2000)),
     ]);
 
-    const deletedIds = collectDeletedRangeIds(doc.getText("t"), 0, 5);
+    const deletedIds = collectDeletedRangeIds(doc.get("t"), 0, 5);
     expect(deletedIds.length).toBeGreaterThan(0);
 
-    const segments = resolveDeletedRangeAttribution(doc.getText("t"), 0, 5, map);
+    const segments = resolveDeletedRangeAttribution(doc.get("t"), 0, 5, map);
     expect(segments.length).toBeGreaterThan(0);
     expect(segments[0].userId).toBe("user-2");
     expect(segments[0].timestamp).toBe(2000);
@@ -555,7 +555,7 @@ describe("resolveDeletedRangeAttribution", () => {
     // item, the walk-to-start loop must still advance so the main loop does
     // not re-process that visible item and overshoot the deleted block.
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "ABCDEFGHIJKLMNOPQRST"); // 20 visible chars
     text.delete(10, 5); // deleted block at visible position 10, visible len -> 15
 
@@ -574,7 +574,7 @@ describe("resolveDeletedRangeAttribution", () => {
 
   it("finds a deletion when index is exactly at a visible-item boundary", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "ABCDEFGHIJKLMNOPQRST");
     text.delete(10, 5); // deleted block at visible position 10
 
@@ -586,7 +586,7 @@ describe("resolveDeletedRangeAttribution", () => {
 
   it("finds multiple deleted blocks interspersed with visible items", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"); // 26 visible chars
     // Delete two separate blocks (delete higher offset first so lower
     // positions are unaffected).
@@ -605,7 +605,7 @@ describe("resolveDeletedRangeAttribution", () => {
 describe("search marker optimization in collectRangeIds", () => {
   it("returns correct ids regardless of starting position", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     const content = "A".repeat(200);
     text.insert(0, content);
 
@@ -621,7 +621,7 @@ describe("search marker optimization in collectRangeIds", () => {
 
   it("handles index 0 without markers", () => {
     const doc = new Y.Doc();
-    const text = doc.getText("t");
+    const text = doc.get("t");
     text.insert(0, "Hello");
 
     const ids = collectRangeIds(text, 0, 5);

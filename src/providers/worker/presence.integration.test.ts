@@ -227,8 +227,8 @@ describe("SharedWorker presence end-to-end", () => {
     expect(tabB.provider.awareness.getStates().get(idA)).toEqual({ user: "alice" });
 
     // Document content: tab A's edit reaches tab B.
-    tabA.provider.doc.getText("t").insert(0, "hello");
-    await waitFor(() => tabB.provider.doc.getText("t").toString() === "hello");
+    tabA.provider.doc.get("t").insert(0, "hello");
+    await waitFor(() => tabB.provider.doc.get("t").toString() === "hello");
 
     await Promise.all([tabA.provider.destroy(), tabB.provider.destroy()]);
     await tick(SHORT_GRACE_MS * 3);

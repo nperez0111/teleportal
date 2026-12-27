@@ -1,3 +1,4 @@
+import { simplePage } from "../../examples/simple/page";
 import { serve } from "crossws/server";
 import { createStorage } from "unstorage";
 import memoryDriver from "unstorage/drivers/memory";
@@ -113,10 +114,7 @@ serve({
     tokenManager,
     fetch: async () => {
       // serve the simple page
-      const res = await fetch(
-        "https://raw.githubusercontent.com/nperez0111/teleportal/refs/heads/main/examples/simple/index.html",
-      );
-      return new Response(await res.text(), {
+      return new Response(await simplePage(), {
         headers: { "Content-Type": "text/html" },
       });
     },

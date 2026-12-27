@@ -67,7 +67,7 @@ const provider = await Provider.create({
 await provider.synced;
 
 // The Yjs document is ready to use
-const text = provider.doc.getText("content");
+const text = provider.doc.get("content");
 text.insert(0, "Hello from HTTP/SSE!");
 ```
 

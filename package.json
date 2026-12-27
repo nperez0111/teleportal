@@ -74,6 +74,7 @@
     "lint:mermaid": "mermaid-lint",
     "prepack": "bun run build",
     "dev": "PORT=1235 bun run --watch ./playground/bun/server.ts",
+    "preview:demo": "bun run build:demo --sourcemap=none && PORT=1235 NODE_ENV=production bun run ./playground/bun/server.ts --preview",
     "dev:encrypted": "PORT=1234 bun run --watch ./playground/bun/encrypted-server.ts",
     "dev:postgres": "PORT=1237 bun run --watch ./playground/bun/postgres-server.ts",
     "release": "bun run test && bun run --bun changelogen --release && bun publish && git push --follow-tags",
@@ -98,9 +99,9 @@
     "@logtape/logtape": "^2.2.3",
     "hookable": "^6.1.1",
     "jose": "^6.2.3",
-    "lib0": "^0.2.117",
-    "y-protocols": "^1.0.7",
-    "yjs": "^13.6.31"
+    "lib0": "1.0.0-rc.37",
+    "@y/protocols": "1.0.6-rc.1",
+    "@y/y": "14.0.0-rc.31"
   },
   "devDependencies": {
     "@mermaid-lint/cli": "^0.86.2",

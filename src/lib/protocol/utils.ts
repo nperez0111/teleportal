@@ -1,3 +1,9 @@
+import {
+  mergeUpdates as mergeV1,
+  mergeUpdatesV2,
+  parseUpdateMeta,
+  parseUpdateMetaV2,
+} from "./y-updates";
 import type {
   StateVector,
   Update,
@@ -6,7 +12,7 @@ import type {
   VersionedUpdate,
   VersionedSyncStep2Update,
 } from "teleportal/protocol";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 export const getEmptyUpdate = (): Update =>
   new Uint8Array([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]) as Update;
@@ -81,7 +87,7 @@ export function applyVersionedSyncStep2(
 
 export function getStateVectorFromUpdate(update: UpdateV2 | UpdateV2[]): StateVector {
   if (Array.isArray(update)) {
-    return Y.encodeStateVectorFromUpdateV2(Y.mergeUpdatesV2(update)) as StateVector;
+    return Y.encodeStateVectorFromUpdateV2(mergeUpdatesV2(update)) as StateVector;
   }
   return Y.encodeStateVectorFromUpdateV2(update) as StateVector;
 }
@@ -91,11 +97,11 @@ export function getUpdateFromDoc(doc: Y.Doc): UpdateV2 {
 }
 
 export function mergeUpdates(updates: UpdateV2[]): UpdateV2 {
-  return Y.mergeUpdatesV2(updates) as UpdateV2;
+  return mergeUpdatesV2(updates) as UpdateV2;
 }
 
 export function mergeUpdatesV1(updates: UpdateV1[]): UpdateV1 {
-  return Y.mergeUpdates(updates) as UpdateV1;
+  return mergeV1(updates) as UpdateV1;
 }
 
 export function mergeVersionedUpdates(updates: VersionedUpdate[]): VersionedUpdate {
@@ -124,11 +130,11 @@ export function decodeUpdateVersioned(
 
 export function parseUpdateMetaVersioned(
   update: VersionedUpdate,
-): ReturnType<typeof Y.parseUpdateMetaV2> {
+): ReturnType<typeof parseUpdateMetaV2> {
   if (update.version === 1) {
-    return Y.parseUpdateMeta(update.data);
+    return parseUpdateMeta(update.data);
   }
-  return Y.parseUpdateMetaV2(update.data);
+  return parseUpdateMetaV2(update.data);
 }
 
 export function encodeStateVectorFromVersionedUpdate(update: VersionedUpdate): StateVector {

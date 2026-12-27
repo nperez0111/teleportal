@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 import { DirectConnection as Connection } from "../src/providers/connection";
 import { Provider } from "../src/providers/provider";
 import { createMemoryTransportPair } from "../src/providers/transports/memory";
@@ -134,7 +134,7 @@ describe("Sync & Provider Benchmarks", () => {
       await bench(
         "provider incremental update",
         async () => {
-          provider.doc.getText("content").insert(i++ % 100, "x");
+          provider.doc.get("content").insert(i++ % 100, "x");
           await flush();
         },
         { iterations: 500 },
@@ -156,7 +156,7 @@ describe("Sync & Provider Benchmarks", () => {
         "apply remote update",
         async () => {
           const sv = Y.encodeStateVector(remoteDoc);
-          remoteDoc.getText("content").insert(i++ % 100, "y");
+          remoteDoc.get("content").insert(i++ % 100, "y");
           const diff = Y.encodeStateAsUpdateV2(remoteDoc, sv);
           const msg = new DocMessage(
             "bench-doc",
@@ -289,7 +289,7 @@ describe("Sync & Provider Benchmarks", () => {
         "p1 edit → relay → p2 apply",
         async () => {
           const sv = Y.encodeStateVector(p1.doc);
-          p1.doc.getText("content").insert(i++ % 100, "a");
+          p1.doc.get("content").insert(i++ % 100, "a");
           const diff = Y.encodeStateAsUpdateV2(p1.doc, sv);
           const msg = new DocMessage(
             "shared-doc",
@@ -303,8 +303,8 @@ describe("Sync & Provider Benchmarks", () => {
         { iterations: 200 },
       );
 
-      console.log(`    p1 doc length: ${p1.doc.getText("content").length}`);
-      console.log(`    p2 doc length: ${p2.doc.getText("content").length}`);
+      console.log(`    p1 doc length: ${p1.doc.get("content").length}`);
+      console.log(`    p2 doc length: ${p2.doc.get("content").length}`);
 
       p1.destroy();
       p2.destroy();
