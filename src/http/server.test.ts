@@ -425,7 +425,7 @@ describe("tokenAuthenticatedHTTPHandler", () => {
     });
 
     const request = new Request("http://example.com/sse", { method: "GET" });
-    await expect(handler(request)).rejects.toBeInstanceOf(Response);
+    expect((await handler(request)).status).toBe(401);
   });
 
   it("should reject requests with an invalid token", async () => {
@@ -438,7 +438,7 @@ describe("tokenAuthenticatedHTTPHandler", () => {
       method: "GET",
       headers: { authorization: "Bearer bad-token" },
     });
-    await expect(handler(request)).rejects.toBeInstanceOf(Response);
+    expect((await handler(request)).status).toBe(401);
   });
 
   it("should accept Bearer token case-insensitively", async () => {
@@ -479,7 +479,7 @@ describe("tokenAuthenticatedHTTPHandler", () => {
       method: "GET",
       headers: { authorization: "Basic dXNlcjpwYXNz" },
     });
-    await expect(handler(request)).rejects.toBeInstanceOf(Response);
+    expect((await handler(request)).status).toBe(401);
   });
 
   it("should not require auth for health/metrics/status endpoints", async () => {

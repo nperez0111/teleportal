@@ -1,6 +1,8 @@
 import type { Message, ClientContext, Sink } from "teleportal";
 import { getHTTPSink, getSSESource, type BatchingOptions } from "teleportal/transports";
 import type { ConnectionTransport, TransportConnectContext } from "./types";
+import { checkResponse, readSSE } from "./fetch-sse";
+import { ConnectionAccessError } from "../access-error";
 
 export interface HttpTransportOptions {
   /**
@@ -16,7 +18,8 @@ export interface HttpTransportOptions {
   fetch?: typeof fetch;
 
   /**
-   * The EventSource implementation to use.
+   * Opt into an EventSource implementation instead of streaming fetch.
+   * Native EventSource does not expose handshake status codes.
    */
   EventSource?: typeof EventSource;
 
@@ -37,7 +40,7 @@ export interface HttpTransportOptions {
 export function httpTransport(options?: HttpTransportOptions): ConnectionTransport {
   const timeoutMs = options?.timeout ?? 10000;
   const fetchImpl = options?.fetch ?? fetch.bind(globalThis);
-  const EventSourceImpl = options?.EventSource ?? EventSource;
+  const EventSourceImpl = options?.EventSource;
   const httpBatchingOptions = options?.httpBatchingOptions;
 
   let source: ReturnType<typeof getSSESource> | null = null;
@@ -82,9 +85,6 @@ export function httpTransport(options?: HttpTransportOptions): ConnectionTranspo
           return;
         }
 
-        let settled = false;
-        let connectionTimeout: ReturnType<typeof setTimeout> | null = null;
-
         const sseUrl = new URL(ctx.url);
         if (sseUrl.protocol === "ws:") sseUrl.protocol = "http:";
         if (sseUrl.protocol === "wss:") sseUrl.protocol = "https:";
@@ -94,86 +94,76 @@ export function httpTransport(options?: HttpTransportOptions): ConnectionTranspo
           sseUrl.searchParams.set("token", ctx.token);
         }
 
-        connectionTimeout = ctx.timer.setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            cleanup();
-            reject(
-              new Error(
-                `HTTP SSE connection timeout - clientId not received within ${timeoutMs}ms`,
-              ),
-            );
-          }
+        streamAbortController = new AbortController();
+        const { signal } = streamAbortController;
+        let connected = false;
+        const fail = (cause: unknown) => {
+          if (signal.aborted) return;
+          const error = cause instanceof Error ? cause : new Error("SSE connection failed");
+          if (!connected) reject(error);
+          cleanup();
+          if (connected) ctx.onClose(error);
+        };
+        const timer = ctx.timer.setTimeout(() => {
+          fail(
+            new Error(`HTTP SSE connection timeout - clientId not received within ${timeoutMs}ms`),
+          );
         }, timeoutMs);
-
-        source = getSSESource({
-          context: {} as ClientContext,
-          source: new EventSourceImpl(sseUrl.toString()),
-          onPing: () => {
-            ctx.onPing();
+        signal.addEventListener(
+          "abort",
+          () => {
+            ctx.timer.clearTimeout(timer);
+            if (!connected) reject(new Error("SSE connection cancelled"));
           },
-        });
+          { once: true },
+        );
 
-        source.clientId
-          .then((clientId) => {
-            if (settled) return;
-
-            if (connectionTimeout) {
-              ctx.timer.clearTimeout(connectionTimeout);
-              connectionTimeout = null;
-            }
-
-            const context = { clientId } satisfies ClientContext;
-
-            httpSink = getHTTPSink({
-              context,
-              request: async ({ requestOptions }) => {
-                const resp = await fetchImpl(sseUrl.toString(), requestOptions);
-                if (!resp.ok) {
-                  throw new Error(
-                    `HTTP request failed with status ${resp.status}: ${resp.statusText}`,
-                  );
-                }
-              },
-              batchingOptions: httpBatchingOptions,
-            });
-
-            streamAbortController = new AbortController();
-            const signal = streamAbortController.signal;
-
-            // Consume SSE source and forward messages via ctx.onMessage
-            (async () => {
+        const ready = (clientId: string) => {
+          if (signal.aborted) return;
+          ctx.timer.clearTimeout(timer);
+          httpSink = getHTTPSink({
+            context: { clientId },
+            request: async ({ requestOptions }) => {
+              if (signal.aborted) return;
+              const resp = await fetchImpl(sseUrl.toString(), { ...requestOptions, signal });
               try {
-                for await (const batch of source!.source) {
-                  if (signal.aborted) break;
-                  for (const chunk of batch) {
-                    ctx.onMessage(chunk);
-                  }
-                }
-                ctx.onClose();
+                checkResponse(resp);
+                if (!signal.aborted) ctx.onWriteAccepted?.();
               } catch (error) {
-                if (signal.aborted) {
-                  ctx.onClose();
-                } else {
-                  ctx.onClose(error instanceof Error ? error : new Error(String(error)));
-                }
+                // The batch sink drops failed writes; surface denials to the connection.
+                if (error instanceof ConnectionAccessError) fail(error);
+                throw error;
               }
-            })();
-
-            settled = true;
-            resolve();
-          })
-          .catch((error) => {
-            if (!settled) {
-              settled = true;
-              if (connectionTimeout) {
-                ctx.timer.clearTimeout(connectionTimeout);
-                connectionTimeout = null;
-              }
-              cleanup();
-              reject(new Error("Failed to establish SSE connection", { cause: error }));
-            }
+            },
+            batchingOptions: httpBatchingOptions,
           });
+          connected = true;
+          resolve();
+        };
+
+        const run = async () => {
+          if (!EventSourceImpl) {
+            const response = await fetchImpl(sseUrl.toString(), {
+              headers: { Accept: "text/event-stream" },
+              signal,
+              cache: "no-store",
+            });
+            if (signal.aborted) return response.body?.cancel();
+            return readSSE(response, signal, ctx, ready);
+          }
+          const events = (source = getSSESource({
+            context: {} as ClientContext,
+            source: new EventSourceImpl(sseUrl.toString()),
+            onPing: ctx.onPing,
+          }));
+          ready(await events.clientId);
+          for await (const batch of events.source) {
+            if (signal.aborted) return;
+            for (const chunk of batch) ctx.onMessage(chunk);
+          }
+          fail(new Error("SSE stream ended unexpectedly"));
+        };
+        void run().catch(fail);
       });
     },
 

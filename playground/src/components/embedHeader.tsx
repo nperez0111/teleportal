@@ -16,7 +16,11 @@ export function EmbedHeader({
     (user) => user !== name,
   );
   const connecting = !provider || isConnecting;
-  const status = connecting ? "Connecting…" : isConnected ? "Online" : "Offline";
+  const status = connecting
+    ? "Connecting…"
+    : isConnected
+      ? "Online"
+      : (connection.failure ?? "Offline");
 
   return (
     <header className="embed-header">

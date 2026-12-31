@@ -154,7 +154,11 @@ interface ConnectionTransport {
 Two built-in transport factories are provided:
 
 - **`websocketTransport(options?)`** — WebSocket-based transport. Supports `probe()` for upgrade detection. Options: `timeout` (default 5000ms), `protocols`, `WebSocket` (implementation override).
-- **`httpTransport(options?)`** — HTTP/SSE-based transport (SSE for server-to-client, HTTP POST for client-to-server). Options: `timeout` (default 10000ms), `fetch`, `EventSource`, `httpBatchingOptions`.
+- **`httpTransport(options?)`** — HTTP/SSE-based transport (streaming fetch for server-to-client, HTTP POST for client-to-server). Options: `timeout` (default 10000ms), `fetch`, `EventSource`, `httpBatchingOptions`. Passing an explicit `EventSource` opts out of streaming fetch and may hide handshake status codes.
+
+When HTTP confirms a denial, `connect()` and the `errored` state expose a `ConnectionAccessError` from `teleportal/providers`, including across the worker boundary. A 401 triggers one credential refresh if configured; an unresolved 401 or a 403 stops automatic retries. Call `connect()` again after restoring access. A document-level permission denial is separate from connection authentication.
+
+If every transport fails without a confirmed denial, the connection retries with backoff. The `AggregateError.errors` array lists each transport in attempt order with its underlying `cause`. A failed browser WebSocket upgrade alone cannot establish that access was denied.
 
 ### ConnectionOptions
 

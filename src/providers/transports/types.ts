@@ -21,6 +21,8 @@ export interface TransportConnectContext {
   url?: string;
   token?: string;
   onMessage(message: RawReceivedMessage): void;
+  /** A successful authenticated write resets the HTTP denial refresh budget. */
+  onWriteAccepted?(): void;
   /** Permanent closure (e.g. server shutdown) stops automatic reconnects. */
   onClose(error?: Error, options?: { permanent?: boolean }): void;
   onPing(): void;

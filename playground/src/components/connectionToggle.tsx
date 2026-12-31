@@ -1,14 +1,8 @@
 import type { ConnectionInfo } from "../utils/useConnectionState";
 
 export function ConnectionToggle({ connection }: { connection: ConnectionInfo }) {
-  const { isConnected, isConnecting, isErrored, bufferedMessageCount, toggle } = connection;
-  const status = isConnecting
-    ? "Connecting…"
-    : isConnected
-      ? "Online"
-      : isErrored
-        ? "Disconnected"
-        : "Offline";
+  const { isConnected, isConnecting, failure, bufferedMessageCount, toggle } = connection;
+  const status = isConnecting ? "Connecting…" : isConnected ? "Online" : (failure ?? "Offline");
   return (
     <>
       <button

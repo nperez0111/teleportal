@@ -200,7 +200,8 @@ export function DocumentEditor({
       )}
       {!embedded && provider && !isConnected && !isConnecting && (
         <div className="offline" role="status">
-          Editing offline{bufferedMessageCount ? ` · ${bufferedMessageCount} queued` : ""}
+          {connection.failure ? `${connection.failure} · ` : ""}Editing offline
+          {bufferedMessageCount ? ` · ${bufferedMessageCount} queued` : ""}
           <button onClick={toggle}>Reconnect</button>
         </div>
       )}

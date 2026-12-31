@@ -1,9 +1,12 @@
+import { ConnectionAccessError } from "teleportal/providers";
+
 export async function fetchToken(userId: string): Promise<string> {
   const res = await fetch("/api/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ userId }),
   });
+  if (res.status === 401 || res.status === 403) throw new ConnectionAccessError(res.status);
   if (!res.ok) throw new Error(`Token request failed: HTTP ${res.status}`);
   const { token } = await res.json();
   if (typeof token !== "string" || !token) throw new Error("Missing playground token");

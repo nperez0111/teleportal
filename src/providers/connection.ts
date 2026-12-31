@@ -17,6 +17,7 @@ import type {
   TransportConnectContext,
 } from "./transports/types";
 import { ExponentialBackoff, TimerManager, type Timer } from "./utils";
+import { ConnectionAccessError } from "./access-error";
 import type { Connection, ConnectionDiagnostics, ConnectionEvents, ConnectionState } from "./types";
 
 export type {
@@ -121,6 +122,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
   #tokenOptions?: TokenOptions;
   #tokenRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   #tokenRefreshInProgress = false;
+  #accessRefreshAttempted = false;
   #pendingToken: Promise<void> | null = null;
 
   // Connection intent
@@ -446,6 +448,9 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
     if (this.destroyed) {
       throw new Error("Connection is destroyed, create a new instance");
     }
+    if (this.#state.type === "errored" || this.#state.type === "disconnected") {
+      this.#accessRefreshAttempted = false;
+    }
     this.#connectionIntent = "auto";
     this.#manualTransportOverride = false;
     this.#reconnectAttempt = 0;
@@ -618,6 +623,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       ...this.#transports.slice(0, startIndex),
     ];
 
+    const failures: Error[] = [];
     for (const transport of transportsToTry) {
       if (currentAttemptId !== this.#connectionAttemptId) return;
       if (this.destroyed) return;
@@ -635,6 +641,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
           await this.#renewToken("scheduled");
         } catch (cause) {
           if (currentAttemptId === this.#connectionAttemptId) {
+            if (cause instanceof ConnectionAccessError) return this.#stopForAccessError(cause);
             const error = new TokenRefreshError(cause);
             this.call("diagnostic", { type: "token-refresh-error", error: error.message });
             this.#handleConnectionError(error);
@@ -656,26 +663,69 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
         this.#setState({ type: "connected", transport: transport.name });
         this.#scheduleTokenRefresh();
         return;
-      } catch {
+      } catch (cause) {
         if (currentAttemptId !== this.#connectionAttemptId) return;
-        // Try next transport
+        if (cause instanceof ConnectionAccessError) {
+          return this.#handleAccessError(cause, currentAttemptId);
+        }
+        failures.push(new Error(`${transport.name} failed to connect`, { cause }));
       }
     }
 
     // All transports failed
     if (currentAttemptId === this.#connectionAttemptId) {
-      this.#handleConnectionError(new Error("All transports failed to connect"));
+      this.#handleConnectionError(new AggregateError(failures, "All transports failed to connect"));
     }
+  }
+
+  #stopForAccessError(error: ConnectionAccessError) {
+    this.#connectionIntent = "manual";
+    if (this.#reconnectTimeout) {
+      this.#timerManager.clearTimeout(this.#reconnectTimeout);
+      this.#reconnectTimeout = null;
+    }
+    this.#setState({ type: "errored", error });
+  }
+
+  async #handleAccessError(error: ConnectionAccessError, attemptId: number) {
+    if (
+      error.status === 403 ||
+      this.#accessRefreshAttempted ||
+      !this.#token ||
+      !this.#tokenOptions?.onTokenExpired
+    ) {
+      return this.#stopForAccessError(error);
+    }
+    this.#accessRefreshAttempted = true;
+    try {
+      await this.#renewToken("reactive");
+    } catch (cause) {
+      if (attemptId !== this.#connectionAttemptId) return;
+      if (cause instanceof ConnectionAccessError) return this.#stopForAccessError(cause);
+      const failure = new TokenRefreshError(cause);
+      this.call("diagnostic", { type: "token-refresh-error", error: failure.message });
+      this.#accessRefreshAttempted = false;
+      this.#handleConnectionError(failure);
+      return;
+    }
+    if (attemptId !== this.#connectionAttemptId) return;
+    this.#setState({ type: "disconnected" });
+    await this.#initConnection();
   }
 
   async #connectTransport(transport: ConnectionTransport, attemptId: number): Promise<void> {
     const timeout = transport.timeout ?? 10_000;
+    let failed = false;
 
     const ctx: TransportConnectContext = {
       url: this.#url,
       token: this.#token,
+      onWriteAccepted: () => {
+        if (!failed && attemptId === this.#connectionAttemptId)
+          this.#accessRefreshAttempted = false;
+      },
       onMessage: (message) => {
-        if (attemptId !== this.#connectionAttemptId) return;
+        if (failed || attemptId !== this.#connectionAttemptId) return;
         this.#updateLastMessageReceived();
         this.#fanOutWriter.send(message);
         this.call("received-message", message as Message);
@@ -690,8 +740,15 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
           this.#doTokenRefresh("reactive");
         }
       },
-      onClose: (_error, options) => {
-        if (attemptId !== this.#connectionAttemptId || this.destroyed) return;
+      onClose: (error, options) => {
+        if (failed || attemptId !== this.#connectionAttemptId || this.destroyed) return;
+        if (error instanceof ConnectionAccessError) {
+          this.#activeTransport = null;
+          this.#setState({ type: "disconnected" }, false);
+          if (attemptId !== this.#connectionAttemptId) return;
+          void this.#handleAccessError(error, attemptId);
+          return;
+        }
         if (options?.permanent) this.#connectionIntent = "manual";
         this.#activeTransport = null;
         this.#setState({ type: "disconnected" });
@@ -714,7 +771,13 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
       );
     });
 
-    await Promise.race([connectPromise, timeoutPromise]);
+    try {
+      await Promise.race([connectPromise, timeoutPromise]);
+    } catch (error) {
+      failed = true;
+      if (attemptId === this.#connectionAttemptId) void transport.close().catch(() => {});
+      throw error;
+    }
   }
 
   async #closeActiveTransport(): Promise<void> {
@@ -734,7 +797,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
 
   // --- State management ---
 
-  #setState(state: ConnectionState) {
+  #setState(state: ConnectionState, reconnect = true) {
     const previousState = this.#state;
     if (previousState.type === "connected" && state.type !== "connected") {
       this.#clearMinUptimeTimer();
@@ -812,7 +875,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
         if (hadInFlight) {
           this.call("messages-in-flight", false);
         }
-        if (previousState.type === "connected" && this.#shouldReconnect()) {
+        if (reconnect && previousState.type === "connected" && this.#shouldReconnect()) {
           this.#scheduleReconnect();
         }
         break;
@@ -1313,6 +1376,7 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
 
     try {
       await this.#renewToken(reason);
+      this.#accessRefreshAttempted = false;
 
       // Reconnect with new token
       await this.#closeActiveTransport();
@@ -1320,6 +1384,10 @@ export class DirectConnection extends Observable<ConnectionEvents> implements Co
         await this.#initConnection();
       }
     } catch (cause) {
+      if (cause instanceof ConnectionAccessError) {
+        await this.#closeActiveTransport();
+        return this.#stopForAccessError(cause);
+      }
       const error = new TokenRefreshError(cause);
       this.call("diagnostic", { type: "token-refresh-error", error: error.message });
       this.#setState({

@@ -8,8 +8,11 @@ import type {
   ConnectionEvents,
 } from "../types";
 import type { DownstreamMessage, UpstreamMessage } from "./protocol";
+import { decodeError } from "./errors";
 
 const RPC_TIMEOUT_MS = 30_000;
+// A 401 can require two full WebSocket + HTTP attempts plus credential refresh.
+const CONNECT_TIMEOUT_MS = 60_000;
 
 export class WorkerConnection extends Observable<ConnectionEvents> implements Connection {
   readonly hosting = "worker" as const;
@@ -76,7 +79,11 @@ export class WorkerConnection extends Observable<ConnectionEvents> implements Co
     switch (msg.type) {
       case "ready":
       case "state-update":
-        this.#updateState(msg.state);
+        this.#updateState(
+          msg.state.type === "errored"
+            ? { type: "errored", error: decodeError(msg.state.error) }
+            : msg.state,
+        );
         break;
 
       case "event":
@@ -101,7 +108,9 @@ export class WorkerConnection extends Observable<ConnectionEvents> implements Co
         const pending = this.#pendingRequests.get(msg.requestId);
         if (pending) {
           if (msg.error !== undefined) {
-            pending.reject(new Error(msg.error));
+            pending.reject(
+              typeof msg.error === "string" ? new Error(msg.error) : decodeError(msg.error),
+            );
           } else {
             pending.resolve();
           }
@@ -212,18 +221,19 @@ export class WorkerConnection extends Observable<ConnectionEvents> implements Co
 
   async #rpc(msg: UpstreamMessage & { requestId: string }, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
+    const timeout = msg.type === "connect" ? CONNECT_TIMEOUT_MS : RPC_TIMEOUT_MS;
     const pending = Promise.withResolvers<void>();
     const cancel = () => {
       pending.reject(
         signal?.aborted
           ? signal.reason
-          : new Error(`Worker RPC "${msg.type}" timed out after ${RPC_TIMEOUT_MS}ms`),
+          : new Error(`Worker RPC "${msg.type}" timed out after ${timeout}ms`),
       );
       if (msg.type === "flush-async") {
         this.#postUpstream({ type: "cancel-flush", requestId: msg.requestId });
       }
     };
-    const timer = setTimeout(cancel, RPC_TIMEOUT_MS);
+    const timer = setTimeout(cancel, timeout);
     signal?.addEventListener("abort", cancel, { once: true });
     this.#pendingRequests.set(msg.requestId, pending);
     try {
