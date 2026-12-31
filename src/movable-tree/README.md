@@ -99,9 +99,11 @@ concurrent ops.
 
 ## Ordering siblings
 
-`children` is unordered. For a user-defined order, store a position in `meta`
-using [`teleportal/fractional-indexing`](../fractional-indexing/README.md).
-Pass `doc.clientID` so concurrent inserts in the same gap get distinct keys.
+`children` is unordered. For a user-defined order, store a
+[`teleportal/fractional-indexing`](../fractional-indexing/README.md) position
+for each node ID in a separate `Y.Node`. This lets a reorder change only the
+position. `setMeta` also writes the current parent, so using it to reorder can
+undo a concurrent move, restore a deleted subtree, or overwrite a rename.
 
 ```ts
 import * as Y from "@y/y";
@@ -109,25 +111,36 @@ import {
   compareIndexedItems,
   generateKeyBetween,
   generateNKeysBetween,
+  isFractionalIndex,
 } from "teleportal/fractional-indexing";
 import { MovableTree } from "teleportal/movable-tree";
 
 const doc = new Y.Doc();
-const tree = new MovableTree<{ name: string; index: string }>(doc);
+const tree = new MovableTree<{ name: string }>(doc);
+const positions = doc.get("positions");
 const [first, second] = generateNKeysBetween(null, null, 2, doc.clientID);
-tree.root.createChild({ name: "Notes", index: first });
-const intro = tree.root.createChild({ name: "Intro", index: second });
+const intro = doc.transact(() => {
+  const notes = tree.root.createChild({ name: "Notes" });
+  const intro = tree.root.createChild({ name: "Intro" });
+  positions.setAttr(notes.id, first);
+  positions.setAttr(intro.id, second);
+  return intro;
+});
 
 // Put Intro before Notes.
-intro.setMeta({ ...intro.meta!, index: generateKeyBetween(null, first, doc.clientID) });
+positions.setAttr(intro.id, generateKeyBetween(null, first, doc.clientID));
 const ordered = tree.root.children
-  .map((node) => ({ id: node.id, index: node.meta!.index, node }))
+  .map((node) => {
+    const index = positions.getAttr(node.id);
+    if (!isFractionalIndex(index)) throw new Error(`Invalid position for ${node.id}`);
+    return { id: node.id, index, node };
+  })
   .sort(compareIndexedItems);
 ```
 
-The comparator breaks ties by node ID. `setMeta` replaces all metadata, so a
-concurrent rename and reorder of the same node compete. Keep independently
-editable fields in a separate Y.Node keyed by node ID when both must survive.
+Pass `doc.clientID` so concurrent inserts in the same gap get distinct keys.
+The comparator breaks ties by node ID. For a live view, observe `positions`
+as well as `tree.onChange`: a reorder alone doesn't change the tree log.
 
 ## Growth and garbage collection
 

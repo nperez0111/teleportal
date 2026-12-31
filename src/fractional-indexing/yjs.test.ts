@@ -152,25 +152,69 @@ it("breaks equal-key ties by ID and reindexes only the tied group for a later in
   b.destroy();
 });
 
-it("orders movable-tree siblings by metadata across concurrent creation and a reorder", () => {
+it("orders concurrently created siblings and preserves a rename during reorder", () => {
   const a = replica(1);
   const b = replica(2);
-  const treeA = new MovableTree<{ index: string }>(a);
-  const treeB = new MovableTree<{ index: string }>(b);
-  const ordered = (tree: MovableTree<{ index: string }>) =>
-    tree.root.children
-      .map((node) => ({ id: node.id, index: node.meta!.index }))
-      .sort(compareIndexedItems);
+  function createSibling(doc: Y.Doc, id: string) {
+    const tree = new MovableTree<{ name: string }>(doc);
+    const positions = doc.get("positions");
+    doc.transact(() => {
+      tree.root.createChild({ name: id }, id);
+      positions.setAttr(id, generateKeyBetween(null, null, doc.clientID));
+    });
+    const ordered = () =>
+      tree.root.children
+        .map((node) => {
+          const index = positions.getAttr(node.id);
+          if (!isFractionalIndex(index)) throw new Error("Invalid sibling position");
+          return { id: node.id, index };
+        })
+        .sort(compareIndexedItems);
+    return { tree, positions, ordered };
+  }
 
-  treeA.root.createChild({ index: generateKeyBetween(null, null, a.clientID) }, "a");
-  treeB.root.createChild({ index: generateKeyBetween(null, null, b.clientID) }, "b");
+  const left = createSibling(a, "a");
+  const right = createSibling(b, "b");
   sync(a, b);
-  const [first, last] = ordered(treeA);
-  expect(ordered(treeB)).toEqual([first, last]);
-  treeB.getNode(last.id)!.setMeta({ index: generateKeyBetween(null, first.index, b.clientID) });
+  const [first, last] = left.ordered();
+  expect(right.ordered()).toEqual([first, last]);
+  left.tree.getNode(last.id)!.setMeta({ name: "Renamed" });
+  right.positions.setAttr(last.id, generateKeyBetween(null, first.index, b.clientID));
   sync(a, b);
-  expect(ordered(treeA)).toEqual(ordered(treeB));
-  expect(ordered(treeA).map((item) => item.id)).toEqual([last.id, first.id]);
+  expect(left.ordered()).toEqual(right.ordered());
+  expect(left.ordered().map((item) => item.id)).toEqual([last.id, first.id]);
+  expect(right.tree.getNode(last.id)!.meta?.name).toBe("Renamed");
+  left.tree.destroy();
+  right.tree.destroy();
+  a.destroy();
+  b.destroy();
+});
+
+it("reorders siblings without undoing a concurrent move or deletion", () => {
+  const a = replica(1);
+  const b = replica(2);
+  const treeA = new MovableTree(a);
+  const treeB = new MovableTree(b);
+  const folder = treeA.root.createChild({}, "folder");
+  const moved = treeA.root.createChild({}, "moved");
+  const deleted = treeA.root.createChild({}, "deleted");
+  const nodes = [folder, moved, deleted];
+  const initial = generateNKeysBetween(null, null, nodes.length, a.clientID);
+  nodes.forEach((node, i) => a.get("positions").setAttr(node.id, initial[i]));
+  sync(a, b);
+
+  moved.moveTo(folder);
+  deleted.delete();
+  const [first, second] = generateNKeysBetween(null, initial[0], 2, b.clientID);
+  b.get("positions").setAttr(moved.id, first);
+  b.get("positions").setAttr(deleted.id, second);
+  sync(a, b);
+
+  expect(treeA.toJSON()).toEqual(treeB.toJSON());
+  expect(moved.parent).toBe(folder);
+  expect(deleted.parent).toBe(treeA.trash);
+  expect(a.get("positions").getAttr(moved.id)).toBe(first);
+  expect(a.get("positions").getAttr(deleted.id)).toBe(second);
   treeA.destroy();
   treeB.destroy();
   a.destroy();
