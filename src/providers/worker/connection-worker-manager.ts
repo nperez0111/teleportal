@@ -3,6 +3,7 @@ import { PresenceMessage, type BinaryMessage, type Message } from "teleportal";
 import type { ConnectionTransport, TokenOptions } from "../transports/types";
 import { DirectConnection } from "../connection";
 import { RpcClient } from "../rpc-client";
+import { encodeError, encodeState } from "./errors";
 import {
   getFileClientHandlers,
   type FileClientHandlerInstance,
@@ -157,7 +158,7 @@ export class ConnectionWorkerManager {
         conn.connection
           .connect()
           .then(() => portState.respond(msg.requestId))
-          .catch((e: Error) => portState.respond(msg.requestId, e.message));
+          .catch((e: Error) => portState.respond(msg.requestId, e));
         break;
       }
 
@@ -343,7 +344,7 @@ export class ConnectionWorkerManager {
     portState.managedConnection = managed;
     managed.reconcileOnlineState();
 
-    portState.post({ type: "ready", state: managed.connection.state });
+    portState.post({ type: "ready", state: encodeState(managed.connection.state) });
     portState.postProperties(managed.connection);
   }
 
@@ -465,8 +466,12 @@ class PortState {
     }
   }
 
-  respond(requestId: string, error?: string): void {
-    this.post({ type: "response", requestId, error });
+  respond(requestId: string, error?: string | Error): void {
+    this.post({
+      type: "response",
+      requestId,
+      error: error instanceof Error ? encodeError(error) : error,
+    });
   }
 
   postProperties(connection: DirectConnection): void {
@@ -627,7 +632,7 @@ class ManagedConnection {
     // too would double-fire them, so only `ping` and `messages-in-flight` —
     // which can't be reconstructed from the state — use the generic channel.
     const stateUnsub = this.connection.on("update", (state) => {
-      this.#broadcast({ type: "state-update", state });
+      this.#broadcast({ type: "state-update", state: encodeState(state) });
     });
     this.#unsubscribes.push(stateUnsub);
 

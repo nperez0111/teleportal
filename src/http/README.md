@@ -486,7 +486,7 @@ function tokenAuthenticatedHTTPHandler({
 }): (req: Request) => Response | Promise<Response>;
 ```
 
-Throws a `Response` with status 401 if no token is provided or if the token is invalid (Bun.serve surfaces thrown `Response` objects as the HTTP response).
+Returns a `Response` with status 401 if no token is provided or if the token is invalid.
 
 The `/health`, `/metrics`, and `/status` endpoints bypass authentication so they remain accessible to monitoring infrastructure (load balancers, Prometheus scrapers, etc.).
 

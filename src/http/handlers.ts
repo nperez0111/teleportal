@@ -136,6 +136,10 @@ export function getSSEReaderEndpoint<Context extends ServerContext>({
       return sseTransport.sseResponse;
     } catch (error) {
       wideEvent.outcome = "error";
+      if (error instanceof Response) {
+        wideEvent.status_code = error.status;
+        return error;
+      }
       wideEvent.status_code = 500;
       wideEvent.error = error;
       throw error;
@@ -250,6 +254,10 @@ export function getSSEWriterEndpoint<Context extends ServerContext>({
       );
     } catch (error) {
       wideEvent.outcome = "error";
+      if (error instanceof Response) {
+        wideEvent.status_code = error.status;
+        return error;
+      }
       wideEvent.status_code = 500;
       wideEvent.error = error;
       throw error;
@@ -323,6 +331,10 @@ export function getHTTPEndpoint<Context extends ServerContext>({
       });
     } catch (error) {
       wideEvent.outcome = "error";
+      if (error instanceof Response) {
+        wideEvent.status_code = error.status;
+        return error;
+      }
       wideEvent.status_code = 500;
       wideEvent.error = error;
       throw error;

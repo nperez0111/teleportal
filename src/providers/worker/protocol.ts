@@ -1,4 +1,5 @@
-import type { ConnectionDiagnostics, ConnectionState } from "../types";
+import type { ConnectionDiagnostics } from "../types";
+import type { encodeState, WorkerError } from "./errors";
 
 // ---------------------------------------------------------------------------
 // MessagePort protocol — shared between main thread and worker
@@ -40,8 +41,8 @@ export type UpstreamMessage =
 // Worker → Main thread (downstream)
 
 export type DownstreamMessage =
-  | { type: "ready"; state: ConnectionState }
-  | { type: "state-update"; state: ConnectionState }
+  | { type: "ready"; state: ReturnType<typeof encodeState> }
+  | { type: "state-update"; state: ReturnType<typeof encodeState> }
   | { type: "event"; event: string; encoded?: Uint8Array; args?: unknown[] }
   | { type: "message"; encoded: Uint8Array }
   | {
@@ -51,7 +52,7 @@ export type DownstreamMessage =
       activeTransport: string | null;
       availableTransports: string[];
     }
-  | { type: "response"; requestId: string; error?: string }
+  | { type: "response"; requestId: string; error?: string | WorkerError }
   | { type: "flush-sync-result"; count: number }
   | { type: "heartbeat-ack" }
   | { type: "diagnostics"; diagnostics: ConnectionDiagnostics }

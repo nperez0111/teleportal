@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PlaygroundProvider } from "./providers";
-import type { ConnectionState } from "teleportal/providers";
+import { ConnectionAccessError, type ConnectionState } from "teleportal/providers";
 
 export interface ConnectionInfo {
   state: ConnectionState;
@@ -9,6 +9,7 @@ export interface ConnectionInfo {
   isConnecting: boolean;
   isDisconnected: boolean;
   isErrored: boolean;
+  failure: string | null;
   toggle: () => void;
 }
 
@@ -19,6 +20,7 @@ const DEFAULT: ConnectionInfo = {
   isConnecting: false,
   isDisconnected: true,
   isErrored: false,
+  failure: null,
   toggle: () => {},
 };
 
@@ -28,6 +30,14 @@ function deriveFlags(state: ConnectionState) {
     isConnecting: state.type === "connecting",
     isDisconnected: state.type === "disconnected",
     isErrored: state.type === "errored",
+    failure:
+      state.type !== "errored"
+        ? null
+        : state.error instanceof ConnectionAccessError
+          ? state.error.status === 401
+            ? "Authentication required"
+            : "Access denied"
+          : "Connection failed",
   };
 }
 
