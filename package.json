@@ -102,9 +102,9 @@
     "@logtape/logtape": "^2.2.3",
     "hookable": "^6.1.1",
     "jose": "^6.2.3",
-    "lib0": "1.0.0-rc.37",
-    "@y/protocols": "1.0.6-rc.1",
-    "@y/y": "14.0.0-rc.31"
+    "lib0": "1.0.0-0",
+    "@y/protocols": "1.0.6-0",
+    "@y/y": "14.0.0-22"
   },
   "devDependencies": {
     "@mermaid-lint/cli": "^0.86.2",
@@ -116,11 +116,11 @@
     "changelogen": "0.6.2",
     "crossws": "0.4.17",
     "eventsource": "5.1.7",
-    "ioredis": "6.1.1",
-    "msw": "3.0.10",
+    "ioredis": "6.2.0",
+    "msw": "3.0.13",
     "postgres": "4.3.0",
-    "srvx": "1.0.10",
-    "tinybench": "6.2.5",
+    "srvx": "1.0.11",
+    "tinybench": "6.2.6",
     "unstorage": "1.17.6"
   },
   "peerDependencies": {
