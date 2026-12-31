@@ -131,6 +131,7 @@ export default defineConfig({
             { label: "Encryption Keys", slug: "guides/encryption-keys" },
             { label: "Persistent Storage", slug: "guides/persistent-storage" },
             { label: "Custom Storage", slug: "guides/custom-storage" },
+            { label: "Fractional Indexing", slug: "guides/fractional-indexing" },
             { label: "Encryption at Rest", slug: "guides/encryption-at-rest" },
             { label: "File Transfers", slug: "guides/file-transfers" },
             { label: "Custom RPC Methods", slug: "guides/rpc-extensions" },

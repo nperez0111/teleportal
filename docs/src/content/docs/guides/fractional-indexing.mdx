@@ -1,0 +1,122 @@
+---
+title: Fractional Indexing
+description: Reorder a shared list in Y.js while preserving concurrent edits to each item.
+---
+
+Suppose one person drags a card to the top of a board while another marks it
+complete offline. Both changes should survive. Store each card under a stable
+ID and give it a sortable string `index`. Moving the card changes one attribute
+and keeps its `Y.Node` in place.
+
+## Create the list
+
+Use `generateNKeysBetween` to allocate positions for several items at once.
+`null` on both sides means the list is empty. Run this initialization once
+when creating the board.
+
+```typescript
+import * as Y from "@y/y";
+import {
+  compareIndexedItems,
+  generateKeyBetween,
+  generateNKeysBetween,
+  isFractionalIndex,
+} from "teleportal/fractional-indexing";
+
+const doc = new Y.Doc();
+const cards = doc.get("cards");
+const ids = ["plan", "draft", "review"];
+const positions = generateNKeysBetween(null, null, ids.length, doc.clientID);
+
+doc.transact(() => {
+  ids.forEach((id, i) => {
+    const card = new Y.Node();
+    cards.setAttr(id, card);
+    card.setAttr("index", positions[i]);
+  });
+});
+```
+
+## Read the current order
+
+Use `compareIndexedItems` on every replica. It compares keys in case-sensitive
+string order and uses the stable card ID to break ties. Locale-sensitive
+sorting can put the same cards in different orders on different devices.
+
+```typescript
+function orderedCards() {
+  return Object.entries(cards.getAttrs())
+    .map(([id, node]) => {
+      if (!(node instanceof Y.Node)) throw new Error(`Invalid card: ${id}`);
+      const index = node.getAttr("index");
+      if (!isFractionalIndex(index)) throw new Error(`Invalid index: ${id}`);
+      return { id, index, node };
+    })
+    .sort(compareIndexedItems);
+}
+```
+
+## Move a card
+
+On drop, remove the moving card from the **local array** before looking up its
+new neighbors. `to` is the desired zero-based position in the final list.
+`generateKeyBetween` accepts `undefined` or `null` at either open end.
+
+If the neighbors already share a key, there is no position strictly between
+them. In that case, give the tied cards and the moving card fresh positions
+between the group's outside neighbors.
+
+```typescript
+function moveCard(id: string, to: number) {
+  const rows = orderedCards();
+  const from = rows.findIndex((row) => row.id === id);
+  if (from === -1) return; // A peer deleted the card during the drag.
+  if (!Number.isInteger(to) || to < 0 || to >= rows.length) {
+    throw new RangeError("Invalid drop position");
+  }
+  if (from === to) return;
+
+  const [card] = rows.splice(from, 1);
+  const left = rows[to - 1]?.index;
+  const right = rows[to]?.index;
+  if (left === undefined || left !== right) {
+    card.node.setAttr("index", generateKeyBetween(left, right, doc.clientID));
+    return;
+  }
+
+  // Find the whole group with this key, then insert the card into it.
+  let start = to - 1;
+  let end = to + 1;
+  while (rows[start - 1]?.index === left) start--;
+  while (rows[end]?.index === left) end++;
+  const positions = generateNKeysBetween(
+    rows[start - 1]?.index,
+    rows[end]?.index,
+    end - start + 1,
+    doc.clientID,
+  );
+  rows.splice(to, 0, card);
+  doc.transact(() => {
+    positions.forEach((index, i) => rows[start + i].node.setAttr("index", index));
+  });
+}
+
+moveCard("review", 1);
+orderedCards().map((card) => card.id); // ["plan", "review", "draft"]
+```
+
+## Concurrent changes
+
+- **Two writers choose the same gap.** Pass `doc.clientID` to both generators.
+  Distinct client IDs produce distinct positions with room for a later insert
+  between them. Appending text to a key yourself can put it past its neighbor.
+- **Two writers move the same card.** Y.js resolves the two writes to its
+  `index` attribute. The card still has one ID, and a concurrent edit to a
+  different attribute such as `done` survives.
+- **Existing keys tie.** Repeating the same inputs produces the same key.
+  The ID tie-breaker keeps the list readable. The move above only assigns
+  new keys to the group when someone drops a card inside it.
+
+For a multi-card drag or paste, generate a batch in the target gap. This keeps
+keys shorter than repeatedly inserting at one edge of the gap. Batches from
+concurrent writers can interleave.

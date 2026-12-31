@@ -97,6 +97,51 @@ replicaId can mint colliding op ids. A session-scoped id is safe: ops keep
 their original id forever, and the id only affects tie-breaking between
 concurrent ops.
 
+## Ordering siblings
+
+`children` is unordered. For a user-defined order, store a
+[`teleportal/fractional-indexing`](../fractional-indexing/README.md) position
+for each node ID in a separate `Y.Node`. This lets a reorder change only the
+position. `setMeta` also writes the current parent, so using it to reorder can
+undo a concurrent move, restore a deleted subtree, or overwrite a rename.
+
+```ts
+import * as Y from "@y/y";
+import {
+  compareIndexedItems,
+  generateKeyBetween,
+  generateNKeysBetween,
+  isFractionalIndex,
+} from "teleportal/fractional-indexing";
+import { MovableTree } from "teleportal/movable-tree";
+
+const doc = new Y.Doc();
+const tree = new MovableTree<{ name: string }>(doc);
+const positions = doc.get("positions");
+const [first, second] = generateNKeysBetween(null, null, 2, doc.clientID);
+const intro = doc.transact(() => {
+  const notes = tree.root.createChild({ name: "Notes" });
+  const intro = tree.root.createChild({ name: "Intro" });
+  positions.setAttr(notes.id, first);
+  positions.setAttr(intro.id, second);
+  return intro;
+});
+
+// Put Intro before Notes.
+positions.setAttr(intro.id, generateKeyBetween(null, first, doc.clientID));
+const ordered = tree.root.children
+  .map((node) => {
+    const index = positions.getAttr(node.id);
+    if (!isFractionalIndex(index)) throw new Error(`Invalid position for ${node.id}`);
+    return { id: node.id, index, node };
+  })
+  .sort(compareIndexedItems);
+```
+
+Pass `doc.clientID` so concurrent inserts in the same gap get distinct keys.
+The comparator breaks ties by node ID. For a live view, observe `positions`
+as well as `tree.onChange`: a reorder alone doesn't change the tree log.
+
 ## Growth and garbage collection
 
 The op log is append-only, and Y.js GC only reclaims _deleted_ items — so
@@ -116,9 +161,5 @@ collapses it into merged tombstones. That requires knowing the replica set
 ## Future work
 
 - **Log truncation under causal stability** (above).
-- **Sibling ordering.** The paper's tree is unordered and so is this one —
-  `children` comes back in no particular order and a file UI should sort by
-  name. If explicit ordering is ever needed, a fractional-index field in
-  `meta` (updated via `setMeta`) slots in without touching the algorithm.
 - **Binary op encoding.** Tuples-in-ContentAny are compact but a hand-rolled
   lib0 encoding would be smaller still.

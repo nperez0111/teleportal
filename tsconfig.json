@@ -37,6 +37,7 @@
       "teleportal/devtools/tanstack-devtools": ["./src/devtools/tanstack-devtools.ts"],
       "teleportal/agent": ["./src/agent/index.ts"],
       "teleportal/attribution": ["./src/lib/attribution/index.ts"],
+      "teleportal/fractional-indexing": ["./src/fractional-indexing/index.ts"],
       "teleportal/movable-tree": ["./src/movable-tree/index.ts"],
       "teleportal/rpc": ["./src/lib/rpc/index.ts"],
       "teleportal/schema": ["./src/lib/schema/index.ts"],

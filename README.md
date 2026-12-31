@@ -269,6 +269,7 @@ TelePortal is fully tree-shakeable and exposes focused entry points:
 | `teleportal/devtools/tanstack-devtools` | TanStack Devtools plugin                                     |
 | `teleportal/merkle-tree`                | Merkle-tree utilities                                        |
 | `teleportal/movable-tree`               | Collaborative tree operations                                |
+| `teleportal/fractional-indexing`        | [Sortable list keys](./src/fractional-indexing/README.md)    |
 | `teleportal/agent`                      | Server-side document manipulation                            |
 
 ## Development
