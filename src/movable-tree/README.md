@@ -97,6 +97,38 @@ replicaId can mint colliding op ids. A session-scoped id is safe: ops keep
 their original id forever, and the id only affects tie-breaking between
 concurrent ops.
 
+## Ordering siblings
+
+`children` is unordered. For a user-defined order, store a position in `meta`
+using [`teleportal/fractional-indexing`](../fractional-indexing/README.md).
+Pass `doc.clientID` so concurrent inserts in the same gap get distinct keys.
+
+```ts
+import * as Y from "@y/y";
+import {
+  compareIndexedItems,
+  generateKeyBetween,
+  generateNKeysBetween,
+} from "teleportal/fractional-indexing";
+import { MovableTree } from "teleportal/movable-tree";
+
+const doc = new Y.Doc();
+const tree = new MovableTree<{ name: string; index: string }>(doc);
+const [first, second] = generateNKeysBetween(null, null, 2, doc.clientID);
+tree.root.createChild({ name: "Notes", index: first });
+const intro = tree.root.createChild({ name: "Intro", index: second });
+
+// Put Intro before Notes.
+intro.setMeta({ ...intro.meta!, index: generateKeyBetween(null, first, doc.clientID) });
+const ordered = tree.root.children
+  .map((node) => ({ id: node.id, index: node.meta!.index, node }))
+  .sort(compareIndexedItems);
+```
+
+The comparator breaks ties by node ID. `setMeta` replaces all metadata, so a
+concurrent rename and reorder of the same node compete. Keep independently
+editable fields in a separate Y.Node keyed by node ID when both must survive.
+
 ## Growth and garbage collection
 
 The op log is append-only, and Y.js GC only reclaims _deleted_ items — so
@@ -116,9 +148,5 @@ collapses it into merged tombstones. That requires knowing the replica set
 ## Future work
 
 - **Log truncation under causal stability** (above).
-- **Sibling ordering.** The paper's tree is unordered and so is this one —
-  `children` comes back in no particular order and a file UI should sort by
-  name. If explicit ordering is ever needed, a fractional-index field in
-  `meta` (updated via `setMeta`) slots in without touching the algorithm.
 - **Binary op encoding.** Tuples-in-ContentAny are compact but a hand-rolled
   lib0 encoding would be smaller still.

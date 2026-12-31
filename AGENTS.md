@@ -22,6 +22,7 @@ There are several sub-packages built with documentation:
 - [`teleportal/protocol`](./src/lib/protocol/README.md) - Protocol encoding/decoding
 - [`teleportal/protocol/encryption`](./src/lib/protocol/encryption/README.md) - Encryption protocol
 - [`teleportal/attribution`](./src/lib/attribution/README.md) - Attribution data model, set operations, and encoding
+- [`teleportal/fractional-indexing`](./src/fractional-indexing/README.md) - Sortable positions for collaborative lists
 - [`teleportal/protocols/attribution`](./src/protocols/attribution/README.md) - Attribution (authorship) read RPC methods
 - [`teleportal/providers`](./src/providers/README.md) - Provider and connection architecture
 - [`teleportal/transports`](./src/transports/README.md) - Transport middleware

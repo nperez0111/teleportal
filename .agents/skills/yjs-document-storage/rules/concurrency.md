@@ -55,33 +55,42 @@ A sequence of children is correct for append-only sequences (logs, chat messages
 3. **Index-based references are unstable.** "The item at index 3" changes meaning whenever anyone inserts at a lower index.
 4. **Range-insert interleaving.** Two clients inserting ranges at the same position can produce interleaved output.
 
-Use node attributes so each entity has a stable ID, and concurrent edits to _different_ entities never collide.
+Give each entity its own `Y.Node`, stored as an attribute under its stable ID. Keep its position in a separate `index` attribute on that node so a move can merge with edits to other fields.
+
+### Ordering with `teleportal/fractional-indexing`
+
+Read the current order on drop. Exclude the moving item when choosing its new neighbors. Use `null` or `undefined` for a missing neighbor at either end.
 
 ```typescript
-// Bad: node children for a user-editable collection — moves lose data, reorders duplicate
-const yDocuments = new Y.Node();
+import * as Y from "@y/y";
+import {
+  compareIndexedItems,
+  generateKeyBetween,
+  isFractionalIndex,
+} from "teleportal/fractional-indexing";
 
-// Good: node attributes keyed by id — each document is independently editable, reorders are property updates
-const yDocuments = new Y.Node();
-// yDocuments.setAttr(doc.id, yDocMap)
+function orderedItems(doc: Y.Doc) {
+  return Object.entries(doc.get("items").getAttrs())
+    .map(([id, node]) => {
+      if (!(node instanceof Y.Node)) throw new Error("Invalid item");
+      const index = node.getAttr("index");
+      if (!isFractionalIndex(index)) throw new Error("Invalid position");
+      return { id, index, node };
+    })
+    .sort(compareIndexedItems);
+}
+
+// Move the third item between the first two when their positions are distinct.
+function moveThirdItem(doc: Y.Doc) {
+  const [left, right, item] = orderedItems(doc);
+  if (!item || left.index === right.index) return;
+  item.node.setAttr("index", generateKeyBetween(left.index, right.index, doc.clientID));
+}
 ```
 
-### Ordering: Use Fractional Indexing, Not Integer Positions
+Pass `doc.clientID` to distinguish concurrent writers in the same gap. Appending it yourself can cross the right bound. For multiple items, use `generateNKeysBetween(left.index, right.index, count, doc.clientID)` and assign the keys in one transaction. Concurrent batches can interleave.
 
-If the collection has user-controlled order, don't store `index: 0, 1, 2, ...` — two users reordering concurrently will produce colliding indices, and you can never cleanly insert between two items that share an index.
-
-**Fractional indexing** assigns each item a sortable string (or rational-number) index such that there's always a valid value between any two neighbors:
-
-```typescript
-// Good: fractional index — always room to insert between any two items
-yItem.setAttr("index", "a0");
-yItem.setAttr("index", "a1");
-// Insert between "a0" and "a1" → "a0m", no collision
-
-// Read: [...Object.values(yMap.getAttrs())].sort((a, b) => a.getAttr("index").localeCompare(b.getAttr("index")))
-```
-
-Use a library like [`fractional-indexing`](https://github.com/rocicorp/fractional-indexing) for this. Even then, two users inserting at the exact same boundary can tie — resolve by appending the `clientID` as a tiebreaker.
+`compareIndexedItems` uses case-sensitive string order and breaks ties by stable item ID. Locale-sensitive sorting can disagree across replicas. If two neighbors have the same key, include the new item in the tied group and generate fresh keys for that group between its distinct outside neighbors. See the [complete move example](https://teleportal.tools/guides/fractional-indexing/#move-a-card).
 
 ### Known Set of Strings → Number
 

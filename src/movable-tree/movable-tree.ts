@@ -311,7 +311,7 @@ export class TreeNode<TMeta> {
     return edge && this.#tree.handle(edge.parent);
   }
 
-  /** Unordered; sort in the caller (a file UI typically sorts by name). */
+  /** Unordered; sort by name or by a `teleportal/fractional-indexing` key in `meta`. */
   get children(): TreeNode<TMeta>[] {
     const ids = this.#tree.childIds(this.id);
     return ids ? [...ids].map((id) => this.#tree.handle(id)) : [];

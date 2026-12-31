@@ -59,6 +59,7 @@
     "./devtools/tanstack-devtools": "./dist/devtools/tanstack-devtools.mjs",
     "./agent": "./dist/agent/index.mjs",
     "./attribution": "./dist/lib/attribution/index.mjs",
+    "./fractional-indexing": "./dist/fractional-indexing/index.mjs",
     "./movable-tree": "./dist/movable-tree/index.mjs",
     "./rpc": "./dist/lib/rpc/index.mjs",
     "./schema": "./dist/lib/schema/index.mjs",

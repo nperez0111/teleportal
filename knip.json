@@ -28,6 +28,7 @@
         "src/encryption-key/index.ts",
         "src/token/index.ts",
         "src/merkle-tree/index.ts",
+        "src/fractional-indexing/index.ts",
         "src/devtools/devframe.ts",
         "src/devtools/tanstack-devtools.ts",
         "src/agent/index.ts"
